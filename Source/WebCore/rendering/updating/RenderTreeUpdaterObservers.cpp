@@ -34,17 +34,15 @@
 #include "HTMLMediaElement.h"
 #include "HTMLModelElement.h"
 #include "HTMLTextFormControlElement.h"
-#include "LegacyRenderSVGPath.h"
 #include "RenderBox.h"
 #include "RenderMedia.h"
 #include "RenderMediaInlines.h"
 #include "RenderModel.h"
 #include "RenderObjectInlines.h"
 #include "RenderSVGGradientStop.h"
-#include "RenderSVGPath.h"
 #include "RenderTextControl.h"
 #include "SVGElementTypeHelpers.h"
-#include "SVGPathElement.h"
+#include "SVGGeometryElement.h"
 #include "StyleComputedStyle+GettersInlines.h"
 #include "TextControlInnerElements.h"
 #include "TextManipulationController.h"
@@ -88,9 +86,9 @@ static void notifyObserversOfInitialStyle(Element& element, RenderElement& rende
     }
 #endif
 
-    if (is<RenderSVGPath>(renderer) || is<LegacyRenderSVGPath>(renderer)) {
-        if (RefPtr pathElement = dynamicDowncast<SVGPathElement>(element))
-            pathElement->pathDidChange();
+    if (renderer.isRenderOrLegacyRenderSVGShape()) {
+        if (RefPtr geometryElement = dynamicDowncast<SVGGeometryElement>(element))
+            geometryElement->invalidatePathDependenciesForStyleChange();
     }
 
     if (CheckedPtr textControl = dynamicDowncast<RenderTextControl>(renderer)) {

@@ -95,7 +95,6 @@
 #include "RenderSVGInline.h"
 #include "RenderSVGInlineText.h"
 #include "RenderSVGModelObject.h"
-#include "RenderSVGPath.h"
 #include "RenderSVGResourceFilterPrimitive.h"
 #include "RenderSVGShape.h"
 #include "RenderSVGText.h"
@@ -119,8 +118,8 @@
 #include "SVGFEDropShadowElement.h"
 #include "SVGFEFloodElement.h"
 #include "SVGFESpecularLightingElement.h"
+#include "SVGGeometryElement.h"
 #include "SVGNames.h"
-#include "SVGPathElement.h"
 #include "SVGRenderSupport.h"
 #include "SVGResourcesCache.h"
 #include "ScrollAnchoringController.h"
@@ -2118,6 +2117,41 @@ void StyleChangeInvalidation::updateWidget(const Style::ComputedStyle& oldStyle)
     }
 }
 
+// Whether a style change on a shape can move its path, or the transform applied to it.
+static bool styleChangeMovesPath(Style::Difference diff, const Style::ComputedStyle& oldStyle, const Style::ComputedStyle& newStyle)
+{
+    // With a layer, a transform change is not a layout difference.
+    if (diff.contextSensitiveProperties.contains(Style::DifferenceContextSensitiveProperty::Transform))
+        return true;
+
+    // A geometry change is always a layout difference, but stroke and marker changes are too.
+    if (diff < Style::DifferenceResult::Layout)
+        return false;
+
+    // A layout difference may come without the Transform flag, even if a transform changed.
+    return oldStyle.transform() != newStyle.transform()
+        || oldStyle.transformOrigin() != newStyle.transformOrigin()
+        || oldStyle.transformBox() != newStyle.transformBox()
+        || oldStyle.translate() != newStyle.translate()
+        || oldStyle.scale() != newStyle.scale()
+        || oldStyle.rotate() != newStyle.rotate()
+        || oldStyle.offsetPath() != newStyle.offsetPath()
+        || oldStyle.offsetPosition() != newStyle.offsetPosition()
+        || oldStyle.offsetDistance() != newStyle.offsetDistance()
+        || oldStyle.offsetAnchor() != newStyle.offsetAnchor()
+        || oldStyle.offsetRotate() != newStyle.offsetRotate()
+        || oldStyle.x() != newStyle.x()
+        || oldStyle.y() != newStyle.y()
+        || oldStyle.width() != newStyle.width()
+        || oldStyle.height() != newStyle.height()
+        || oldStyle.rx() != newStyle.rx()
+        || oldStyle.ry() != newStyle.ry()
+        || oldStyle.cx() != newStyle.cx()
+        || oldStyle.cy() != newStyle.cy()
+        || oldStyle.r() != newStyle.r()
+        || oldStyle.d() != newStyle.d();
+}
+
 void StyleChangeInvalidation::notifyElement(const Style::ComputedStyle& oldStyle)
 {
     CheckedRef newStyle = m_renderer->style();
@@ -2155,15 +2189,13 @@ void StyleChangeInvalidation::notifyElement(const Style::ComputedStyle& oldStyle
     notifyModelElement();
 #endif
 
-    auto notifySVGPathElement = [&] {
-        if (!is<RenderSVGPath>(m_renderer) && !is<LegacyRenderSVGPath>(m_renderer))
+    auto notifySVGGeometryElement = [&] {
+        if (!m_renderer->isRenderOrLegacyRenderSVGShape() || !styleChangeMovesPath(m_diff, oldStyle, newStyle))
             return;
-        if (newStyle->d() == oldStyle.d())
-            return;
-        if (RefPtr pathElement = dynamicDowncast<SVGPathElement>(m_renderer->element()))
-            pathElement->pathDidChange();
+        if (RefPtr geometryElement = dynamicDowncast<SVGGeometryElement>(m_renderer->element()))
+            geometryElement->invalidatePathDependenciesForStyleChange();
     };
-    notifySVGPathElement();
+    notifySVGGeometryElement();
 }
 
 void StyleChangeInvalidation::notifyFilterPrimitiveElement(const Style::ComputedStyle& oldStyle)
