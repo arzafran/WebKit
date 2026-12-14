@@ -271,7 +271,7 @@ template<typename Layer> void BackgroundPainter::paintFillLayerImpl(const Color&
         : RectEdges<bool> { true };
 
     CheckedRef style = m_renderer->style();
-    auto layerClip = m_overrideClip.value_or(layer.layer.clip());
+    auto layerClip = usedFillBoxForCSSBox(m_overrideClip.value_or(layer.layer.clip()));
 
     bool hasRoundedBorder = (m_renderer->usedStyle().hasBorderRadius()
         && (closedEdges.start(style->writingMode()) || closedEdges.end(style->writingMode())))
@@ -472,6 +472,11 @@ template<typename Layer> void BackgroundPainter::paintFillLayerImpl(const Color&
             borderShape.clipToInnerShape(context, snappingScaleFactor);
             break;
         }
+        case FillBox::FillBox:
+        case FillBox::StrokeBox:
+        case FillBox::ViewBox:
+            ASSERT_NOT_REACHED();
+            break;
         }
     }
 
@@ -596,6 +601,11 @@ template<typename Layer> void BackgroundPainter::paintFillLayerImpl(const Color&
         break;
     }
     case FillBox::NoClip:
+        break;
+    case FillBox::FillBox:
+    case FillBox::StrokeBox:
+    case FillBox::ViewBox:
+        ASSERT_NOT_REACHED();
         break;
     }
 
@@ -771,7 +781,7 @@ template<typename Layer> BackgroundImageGeometry BackgroundPainter::calculateFil
         LayoutUnit right;
         LayoutUnit bottom;
         // Scroll and Local.
-        auto fillLayerOrigin = overrideOrigin.value_or(fillLayer.origin());
+        auto fillLayerOrigin = usedFillBoxForCSSBox(overrideOrigin.value_or(fillLayer.origin()));
         if (fillLayerOrigin != FillBox::BorderBox) {
             left = renderer.borderLeft();
             right = renderer.borderRight();
