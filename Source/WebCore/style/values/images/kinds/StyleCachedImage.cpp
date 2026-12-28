@@ -410,17 +410,17 @@ CachedImage::ReferencedSVGResource CachedImage::referencedSVGResource(const Rend
 template<typename Masker>
 static ImageDrawResult drawSVGMask(GraphicsContext& context, Masker& masker, const MaskLayer& layer, const FloatRect& borderBox, float zoom, CompositeOperator op)
 {
-    GraphicsContextStateSaver stateSaver(context);
-    context.setCompositeOperation(op);
-
-    // Composite the whole mask, including transparent areas outside the mask region.
-    TransparencyLayerScope scope(context, 1, op != CompositeOperator::SourceOver);
-
     static NeverDestroyed<SVGVisitedRendererTracking::VisitedSet> visitedSet;
     SVGVisitedRendererTracking tracking(visitedSet);
     if (tracking.isVisiting(masker))
         return ImageDrawResult::DidNothing;
     SVGVisitedRendererTracking::Scope recursionScope(tracking, masker);
+
+    GraphicsContextStateSaver stateSaver(context);
+    context.setCompositeOperation(op);
+
+    // Composite the whole mask, including transparent areas outside the mask region.
+    TransparencyLayerScope scope(context, 1, op != CompositeOperator::SourceOver);
 
     context.translate(borderBox.location());
     context.scale(zoom);
