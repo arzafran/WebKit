@@ -674,7 +674,7 @@ IntSize RenderLayerScrollableArea::visibleSize() const
 IntSize RenderLayerScrollableArea::contentsSize() const
 {
     // contentsSize() defines the scroll range, which normally covers all the overflow that
-    // scrollWidth()/scrollHeight() report. A clip axis of a single-axis scroll container has
+    // scrollWidth()/scrollHeight() report. An axis with overflow: clip has
     // overflow but no scroll range, so it uses the visible size instead.
     IntSize contentsSize { scrollWidth(), scrollHeight() };
     if (isLockedToScrollOrigin(ScrollEventAxis::Horizontal))
@@ -684,13 +684,13 @@ IntSize RenderLayerScrollableArea::contentsSize() const
     return contentsSize;
 }
 
-// overflow: clip "forbids scrolling entirely, through any mechanism". When the other axis is scrollable,
-// the box is a single-axis scroll container that stays at the scroll origin in the clip axis.
+// overflow: clip "forbids scrolling entirely, through any mechanism". A resizable box can
+// retain its scrollable area even when both axes are clipped.
 // https://drafts.csswg.org/css-overflow-3/#valdef-overflow-clip
 bool RenderLayerScrollableArea::isLockedToScrollOrigin(ScrollEventAxis axis) const
 {
     CheckedPtr box = m_layer->renderBox();
-    if (!box || !box->hasPotentiallyScrollableOverflow())
+    if (!box || !box->hasNonVisibleOverflow())
         return false;
     auto overflow = axis == ScrollEventAxis::Horizontal ? box->style().overflowX() : box->style().overflowY();
     return overflow == Overflow::Clip;
