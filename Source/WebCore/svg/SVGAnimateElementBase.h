@@ -63,10 +63,7 @@ private:
     void stopAnimation(SVGElement* targetElement) override;
     std::optional<float> calculateDistance(const String& fromString, const String& toString) override;
 
-    bool hasInvalidCSSAttributeType() const;
-
     mutable RefPtr<SVGAttributeAnimator> m_animator;
-    mutable std::optional<bool> m_hasInvalidCSSAttributeType;
 };
 
 } // namespace WebCore

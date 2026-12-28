@@ -45,7 +45,6 @@ SVGAnimateElementBase::SVGAnimateElementBase(const QualifiedName& tagName, Docum
 SVGAttributeAnimator* SVGAnimateElementBase::animator() const
 {
     ASSERT(targetElement());
-    ASSERT(!hasInvalidCSSAttributeType());
 
     if (!m_animator)
         m_animator = protect(targetElement())->createAnimator(attributeName(), animationMode(), calcMode(), isAccumulated(), isAdditive());
@@ -55,21 +54,10 @@ SVGAttributeAnimator* SVGAnimateElementBase::animator() const
 
 bool SVGAnimateElementBase::hasValidAttributeType() const
 {
-    if (!targetElement() || hasInvalidCSSAttributeType())
-        return false;
-
-    return protect(targetElement())->isAnimatedAttribute(attributeName());
-}
-
-bool SVGAnimateElementBase::hasInvalidCSSAttributeType() const
-{
     if (!targetElement())
         return false;
 
-    if (!m_hasInvalidCSSAttributeType)
-        m_hasInvalidCSSAttributeType = hasValidAttributeName() && attributeType() == AttributeType::CSS && !isTargetAttributeCSSProperty(protect(targetElement()).get(), attributeName());
-
-    return m_hasInvalidCSSAttributeType.value();
+    return protect(targetElement())->isAnimatedAttribute(attributeName());
 }
 
 bool SVGAnimateElementBase::isDiscreteAnimator() const
@@ -117,7 +105,6 @@ void SVGAnimateElementBase::resetAnimation()
 {
     SVGAnimationElement::resetAnimation();
     m_animator = nullptr;
-    m_hasInvalidCSSAttributeType = { };
 }
 
 bool SVGAnimateElementBase::setFromAndToValues(const String& fromString, const String& toString)
