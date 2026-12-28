@@ -182,6 +182,7 @@ private:
 
     LayoutUnit calculateMaxColumnHeight() const;
     LayoutUnit columnRuleLogicalHeight() const;
+    bool fillsColumnsUpToMaxHeight() const;
 
     LayoutUnit columnLogicalLeft(unsigned) const;
     LayoutUnit columnLogicalTop(unsigned) const;

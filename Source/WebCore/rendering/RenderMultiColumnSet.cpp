@@ -275,6 +275,20 @@ unsigned RenderMultiColumnSet::findRunWithTallestColumns() const
     return indexWithLargestHeight;
 }
 
+bool RenderMultiColumnSet::fillsColumnsUpToMaxHeight() const
+{
+    // https://drafts.csswg.org/css-multicol/#cf
+    // "auto: fills columns sequentially". Without a definite height, the maximum height is what limits a column.
+    CheckedRef container = *multiColumnBlockFlow();
+    if (container->style().columnFill() != ColumnFill::Auto || multiColumnFlow()->columnHeightAvailable())
+        return false;
+    CheckedPtr nextSibling = RenderMultiColumnFlow::nextColumnSetOrSpannerSiblingOf(this);
+    if (nextSibling && multiColumnFlow()->findColumnSpannerPlaceholder(*nextSibling))
+        return false;
+    auto& logicalMaxHeight = container->style().logicalMaxHeight();
+    return !logicalMaxHeight.isNone() && container->computeContentLogicalHeight(logicalMaxHeight, std::nullopt);
+}
+
 void RenderMultiColumnSet::distributeImplicitBreaks()
 {
 #ifndef NDEBUG
@@ -294,6 +308,8 @@ void RenderMultiColumnSet::distributeImplicitBreaks()
     // column count by one and shrink its columns' height. Repeat until we have the desired total
     // number of breaks. The largest column height among the runs will then be the initial column
     // height for the balancer to use.
+    if (fillsColumnsUpToMaxHeight())
+        return;
     while (breakCount < m_computedColumnCount) {
         unsigned index = findRunWithTallestColumns();
         m_contentRuns[index].assumeAnotherImplicitBreak();
