@@ -754,9 +754,9 @@ LayoutSize RenderBoxModelObject::calculateImageIntrinsicDimensions(const Style::
     resolvedSize.clampToMinimumSize(minimumSize);
 
     NaturalDimensions naturalDimensions;
-    if (reported.width > 0)
+    if (reported.width)
         naturalDimensions.width = resolvedSize.width().toFloat();
-    if (reported.height > 0)
+    if (reported.height)
         naturalDimensions.height = resolvedSize.height().toFloat();
     naturalDimensions.aspectRatio = reported.aspectRatio;
 
