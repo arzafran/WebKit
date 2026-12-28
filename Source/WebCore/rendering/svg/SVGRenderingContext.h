@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "GraphicsContextSwitcher.h"
 #include "ImageBuffer.h"
 #include "LegacyRenderSVGResourceFilter.h"
 #include "PaintInfo.h"
@@ -79,6 +80,8 @@ public:
     const RenderElement* renderer() const { return m_renderer; }
 
 private:
+    bool beginCSSFilter();
+
     // To properly revert partially successful initializtions in the destructor, we record all successful steps.
     enum RenderingFlags {
         RenderingPrepared = 1,
@@ -100,6 +103,8 @@ private:
     SingleThreadWeakPtr<LegacyRenderSVGResourceFilter> m_filter;
     // Keeps the filter's source image alive while m_paintInfo's context points into it.
     RefPtr<ImageBuffer> m_filterSourceImage;
+    // Draws the source image of a filter that CSSFilterRenderer paints.
+    std::unique_ptr<GraphicsContextSwitcher> m_cssFilterSwitcher;
     LayoutRect m_savedPaintRect;
     int m_renderingFlags { 0 };
     // True with path-based clipping is known to contrain the clipped area to within the renderer; used to optimize away a context clip.

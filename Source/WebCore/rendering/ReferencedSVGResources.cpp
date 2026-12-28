@@ -47,6 +47,7 @@
 #include "SVGFilterElement.h"
 #include "SVGMarkerElement.h"
 #include "SVGMaskElement.h"
+#include "SVGRenderSupport.h"
 #include "SVGResourceElementClient.h"
 #include "Settings.h"
 #include "StyleComputedStyle.h"
@@ -92,6 +93,11 @@ void CSSSVGResourceElementClient::resourceChanged(SVGElement& element)
 
     if (!m_clientRenderer->pageSettings().layerBasedSVGEngineEnabled) {
         m_clientRenderer->repaint();
+        // The cached boundaries include the region of the referenced filter.
+        if (is<SVGFilterElement>(element) && SVGRenderSupport::paintsWithCSSFilterRenderer(m_clientRenderer) && !m_clientRenderer->document().view()->layoutContext().isInLayout()) {
+            m_clientRenderer->invalidateCachedBoundaries();
+            m_clientRenderer->setNeedsLayout();
+        }
         return;
     }
 

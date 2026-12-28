@@ -70,6 +70,7 @@ void LegacyRenderSVGResourceFilterPrimitive::markFilterEffectForRepaint(FilterEf
         parent->markFilterForRepaint(*effect);
 
     parent->markAllClientLayersForInvalidation();
+    parent->markCSSFilterRendererClientsForInvalidation();
 }
 
 void LegacyRenderSVGResourceFilterPrimitive::markFilterEffectForRebuild()
@@ -80,6 +81,7 @@ void LegacyRenderSVGResourceFilterPrimitive::markFilterEffectForRebuild()
 
     parent->markFilterForRebuild();
     parent->markAllClientLayersForInvalidation();
+    parent->markCSSFilterRendererClientsForInvalidation();
 }
 
 } // namespace WebCore

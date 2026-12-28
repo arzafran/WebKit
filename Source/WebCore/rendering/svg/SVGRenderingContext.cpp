@@ -27,6 +27,7 @@
 #include "config.h"
 #include "SVGRenderingContext.h"
 
+#include "CSSFilterRenderer.h"
 #include "DisplayIteratorBox.h"
 #include "DocumentPage.h"
 #include "LegacyRenderSVGImage.h"
@@ -49,6 +50,7 @@
 #include "SVGLengthContext.h"
 #include "SVGResources.h"
 #include "SVGResourcesCache.h"
+#include "SVGVisitedRendererTracking.h"
 #include "Settings.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 #include <numbers>
@@ -67,6 +69,7 @@ SVGRenderingContext::SVGRenderingContext(SVGRenderingContext&& other)
     , m_savedContext { other.m_savedContext }
     , m_filter { WTF::move(other.m_filter) }
     , m_filterSourceImage { WTF::move(other.m_filterSourceImage) }
+    , m_cssFilterSwitcher { WTF::move(other.m_cssFilterSwitcher) }
     , m_savedPaintRect { other.m_savedPaintRect }
     , m_renderingFlags { std::exchange(other.m_renderingFlags, 0) }
     , m_pathClippingIsEntirelyWithinRendererContents { other.m_pathClippingIsEntirelyWithinRendererContents }
@@ -92,6 +95,8 @@ SVGRenderingContext::~SVGRenderingContext()
         m_paintInfo->setContext(*m_savedContext);
         m_paintInfo->rect = m_savedPaintRect;
         m_filterSourceImage = nullptr;
+        if (auto switcher = std::exchange(m_cssFilterSwitcher, nullptr))
+            switcher->endDrawSourceImage(m_paintInfo->context(), ColorSpace::SRGB());
     }
 
     if (m_renderingFlags & EndOpacityLayer)
@@ -161,7 +166,8 @@ void SVGRenderingContext::prepareToRenderSVGContent(RenderElement& renderer, Pai
         resources = SVGResourcesCache::cachedResourcesForRenderer(renderer);
 
     if (!resources) {
-        m_renderingFlags |= RenderingPrepared;
+        if (isRenderingMask || beginCSSFilter())
+            m_renderingFlags |= RenderingPrepared;
         return;
     }
 
@@ -208,9 +214,73 @@ void SVGRenderingContext::prepareToRenderSVGContent(RenderElement& renderer, Pai
             // be drawn.
             m_paintInfo->rect = IntRect(filter->drawingRegion(renderer));
         }
+
+        if (!filter && !beginCSSFilter())
+            return;
     }
 
     m_renderingFlags |= RenderingPrepared;
+}
+
+// Returns false if the content of the renderer should not be painted.
+bool SVGRenderingContext::beginCSSFilter()
+{
+    CheckedRef renderer = *m_renderer;
+    if (!SVGRenderSupport::paintsWithCSSFilterRenderer(renderer))
+        return true;
+
+    CheckedRef style = renderer->style();
+    auto& filter = style->filter();
+    if (CSSFilterRenderer::isIdentity(renderer, filter))
+        return true;
+
+    if (m_paintInfo->paintBehavior.contains(PaintBehavior::RecordCanvasDrawable) && CSSFilterRenderer::hasFEImageTaintingOrigin(renderer, filter))
+        return true;
+
+    auto sourceImageRect = renderer->strokeBoundingBox();
+    if (sourceImageRect.isEmpty())
+        return true;
+
+    auto absoluteTransform = calculateTransformationToOutermostCoordinateSystem(renderer);
+    if (!absoluteTransform.isInvertible())
+        return false;
+
+    // An <feImage> of a referenced filter can paint this renderer again.
+    static NeverDestroyed<SVGVisitedRendererTracking::VisitedSet> s_visitedSet;
+    SVGVisitedRendererTracking recursionTracking(s_visitedSet);
+    if (recursionTracking.isVisiting(renderer))
+        return false;
+    SVGVisitedRendererTracking::Scope recursionScope(recursionTracking, renderer);
+
+    auto filterRegion = sourceImageRect;
+    SVGRenderSupport::expandRectForCSSFilterRenderer(renderer, filterRegion);
+
+    auto& context = m_paintInfo->context();
+    auto preferredFilterModes = protect(renderer->page())->preferredFilterRenderingModes(context, filter.hasReferenceFilter() ? IsRenderingSVGFilter::Yes : IsRenderingSVGFilter::No);
+    OptionSet<FilterRenderingOption> renderingOptions { FilterRenderingOption::ApplyToSVGRenderer };
+    if (renderer->settings().showDebugBorders())
+        renderingOptions.add(FilterRenderingOption::ShowDebugOverlay);
+
+    RefPtr cssFilter = CSSFilterRenderer::create(renderer, filter, FilterGeometry {
+        .referenceBox = renderer->objectBoundingBox(),
+        .filterRegion = filterRegion,
+        .userSpaceOffset = { },
+        .scale = FloatSize(absoluteTransform.xScale(), absoluteTransform.yScale()).expandedTo(context.scaleFactor()),
+    }, preferredFilterModes, renderingOptions, context);
+    if (!cssFilter)
+        return true;
+
+    // Filter functions operate in the sRGB color space.
+    m_cssFilterSwitcher = GraphicsContextSwitcher::create(context, sourceImageRect, ColorSpace::SRGB(), WTF::move(cssFilter));
+    m_cssFilterSwitcher->beginDrawSourceImage(context);
+
+    m_savedContext = &context;
+    m_savedPaintRect = m_paintInfo->rect;
+    m_renderingFlags |= EndFilterLayer;
+    m_paintInfo->setContext(*m_cssFilterSwitcher->drawingContext(context));
+    // The filter can move pixels, so paint all of its source image.
+    m_paintInfo->rect = enclosingLayoutRect(sourceImageRect);
+    return true;
 }
 
 NODELETE static AffineTransform& currentContentTransformation()

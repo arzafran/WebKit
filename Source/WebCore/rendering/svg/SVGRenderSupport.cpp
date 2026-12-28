@@ -61,6 +61,7 @@
 #include "RenderSVGText.h"
 #include "SVGClipPathElement.h"
 #include "SVGElementTypeHelpers.h"
+#include "SVGFilterElement.h"
 #include "SVGGeometryElement.h"
 #include "SVGResources.h"
 #include "SVGResourcesCache.h"
@@ -106,6 +107,9 @@ std::optional<FloatRect> SVGRenderSupport::computeFloatVisibleRectInContainer(co
 
     // Translate to coords in our parent renderer, and then call computeFloatVisibleRectInContainer() on our parent.
     adjustedRect = renderer.localToParentTransform().mapRect(adjustedRect);
+
+    // The filter of the parent can move the pixels of its descendants.
+    expandRectForCSSFilterRenderer(parent, adjustedRect);
 
     return parent->computeFloatVisibleRectInContainer(adjustedRect, container, context, state);
 }
@@ -391,6 +395,8 @@ void SVGRenderSupport::applyResourceEffectsToRect(const RenderElement& renderer,
 
 void SVGRenderSupport::intersectRepaintRectWithResources(const RenderElement& renderer, FloatRect& repaintRect, RepaintRectCalculation repaintRectCalculation)
 {
+    expandRectForCSSFilterRenderer(renderer, repaintRect);
+
     auto* resources = SVGResourcesCache::cachedResourcesForRenderer(renderer);
     if (!resources)
         return;
@@ -403,6 +409,45 @@ void SVGRenderSupport::intersectRepaintRectWithResources(const RenderElement& re
 
     if (CheckedPtr masker = resources->masker())
         repaintRect.intersect(masker->resourceBoundingBox(renderer, repaintRectCalculation));
+}
+
+bool SVGRenderSupport::paintsWithCSSFilterRenderer(const RenderElement& renderer)
+{
+    auto& filter = renderer.style().filter();
+    if (filter.isNone() || filter.isReferenceFilter())
+        return false;
+
+    // FIXME: Support <foreignObject>. Its HTML descendants do not take the filter into account when they repaint.
+    if (!is<LegacyRenderSVGModelObject>(renderer) && !is<RenderSVGText>(renderer))
+        return false;
+
+    return !renderer.pageSettings().layerBasedSVGEngineEnabled;
+}
+
+void SVGRenderSupport::expandRectForCSSFilterRenderer(const RenderElement& renderer, FloatRect& rect)
+{
+    if (rect.isEmpty() || !paintsWithCSSFilterRenderer(renderer))
+        return;
+
+    auto zoom = renderer.style().usedZoomForLength();
+    for (auto& value : renderer.style().filter()) {
+        WTF::switchOn(value,
+            [&](const Style::FilterReference& filterReference) {
+                RefPtr filterElement = ReferencedSVGResources::referencedFilterElement(protect(renderer.treeScopeForSVGReferences()), filterReference);
+                if (!filterElement)
+                    return;
+                RefPtr contextElement = dynamicDowncast<SVGElement>(renderer.element());
+                rect.unite(SVGLengthContext::resolveRectangle(contextElement.get(), *filterElement, filterElement->filterUnits(), renderer.objectBoundingBox()));
+            },
+            [&](const Style::BlurFunction& blurFunction) {
+                rect.expand(toFloatBoxExtent(blurFunction->calculateOutsets(zoom)));
+            },
+            [&](const Style::DropShadowFunction& dropShadowFunction) {
+                rect.expand(toFloatBoxExtent(dropShadowFunction->calculateOutsets(zoom)));
+            },
+            []<CSSValueID C, typename T>(const FunctionNotation<C, T>&) { }
+        );
+    }
 }
 
 FloatRect SVGRenderSupport::computeContainerDecoratedBoundingBox(const RenderElement& container)

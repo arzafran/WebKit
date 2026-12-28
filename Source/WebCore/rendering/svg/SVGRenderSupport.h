@@ -71,6 +71,13 @@ public:
     // function, we can simplify this to only handle Fast mode.
     static void intersectRepaintRectWithResources(const RenderElement&, FloatRect&, RepaintRectCalculation = RepaintRectCalculation::Fast);
 
+    // Determines whether the legacy engine paints the filter of the renderer with CSSFilterRenderer. A single reference
+    // filter is painted by LegacyRenderSVGResourceFilter instead, and the filter of the outermost <svg> by its layer.
+    static bool paintsWithCSSFilterRenderer(const RenderElement&);
+
+    // Expands a rect in local coordinates to everything CSSFilterRenderer can draw, or read on the way, for content in that rect.
+    static void expandRectForCSSFilterRenderer(const RenderElement&, FloatRect&);
+
     static FloatRect computeContainerDecoratedBoundingBox(const RenderElement& container);
 
     // Determines whether a container needs to be laid out because it's filtered and a child is being laid out.

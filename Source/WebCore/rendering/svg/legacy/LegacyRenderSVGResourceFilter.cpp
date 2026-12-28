@@ -36,7 +36,9 @@
 #include "RenderElementInlines.h"
 #include "RenderObjectInlines.h"
 #include "SVGElementTypeHelpers.h"
+#include "SVGRenderSupport.h"
 #include "SVGRenderingContext.h"
+#include "SVGResourceElementClient.h"
 #include "Settings.h"
 #include <wtf/Borrow.h>
 #include <wtf/TZoneMallocInlines.h>
@@ -262,6 +264,16 @@ void LegacyRenderSVGResourceFilter::markFilterForRebuild()
     LOG(Filters, "LegacyRenderSVGResourceFilter %p markFilterForRebuild", this);
 
     removeAllClientsFromCacheAndMarkForInvalidation();
+}
+
+// Renderers that use this filter as part of a filter list have no FilterData here.
+void LegacyRenderSVGResourceFilter::markCSSFilterRendererClientsForInvalidation()
+{
+    Ref filterElement = this->filterElement();
+    for (CheckedPtr client : filterElement->referencingCSSClients()) {
+        if (client && SVGRenderSupport::paintsWithCSSFilterRenderer(client->renderer()))
+            client->resourceChanged(filterElement);
+    }
 }
 
 FloatRect LegacyRenderSVGResourceFilter::drawingRegion(RenderObject& object) const

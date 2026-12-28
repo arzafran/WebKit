@@ -93,6 +93,7 @@ public:
 
     void markFilterForRepaint(FilterEffect&);
     void markFilterForRebuild();
+    void markCSSFilterRendererClientsForInvalidation();
 
     RenderSVGResourceType resourceType() const override { return FilterResourceType; }
 

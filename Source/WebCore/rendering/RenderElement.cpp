@@ -384,12 +384,18 @@ Style::Difference RenderElement::adjustStyleDifference(Style::Difference diff) c
             diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
     }
     
-    if ((diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Filter) && hasLayer()) {
-        CheckedRef layer = *downcast<RenderLayerModelObject>(*this).layer();
-        if (!layer->isComposited() || layer->shouldPaintWithFilters())
-            diff.result = std::max(diff.result, Style::DifferenceResult::RepaintLayer);
-        else
-            diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
+    if (diff.contextSensitiveProperties & Style::DifferenceContextSensitiveProperty::Filter) {
+        if (hasLayer()) {
+            CheckedRef layer = *downcast<RenderLayerModelObject>(*this).layer();
+            if (!layer->isComposited() || layer->shouldPaintWithFilters())
+                diff.result = std::max(diff.result, Style::DifferenceResult::RepaintLayer);
+            else
+                diff.result = std::max(diff.result, Style::DifferenceResult::RecompositeLayer);
+        } else if (!pageSettings().layerBasedSVGEngineEnabled && (isLegacyRenderSVGModelObject() || isRenderSVGBlock())) {
+            // The legacy SVG engine filters without a layer. Its cached boundaries include the region of a referenced filter,
+            // which only layout updates.
+            diff.result = std::max(diff.result, style().filter().hasReferenceFilter() ? Style::DifferenceResult::Layout : Style::DifferenceResult::Repaint);
+        }
     }
 
     if (isHTMLMarquee())
@@ -568,6 +574,10 @@ bool RenderElement::repaintBeforeStyleChange(Style::Difference diff, const Style
         }
 
         if (shouldRepaintForStyleDifference(diff))
+            return RequiredRepaint::RendererOnly;
+
+        // Legacy SVG text computes its repaint rect from the current style, so layout cannot repaint what the old filter covered.
+        if (diff == Style::DifferenceResult::Layout && oldStyle.filter() != newStyle.filter() && SVGRenderSupport::paintsWithCSSFilterRenderer(*this))
             return RequiredRepaint::RendererOnly;
 
         if (diff == Style::DifferenceResult::Overflow && !diff.contextSensitiveProperties.contains(Style::DifferenceContextSensitiveProperty::Transform))
