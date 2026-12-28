@@ -132,30 +132,34 @@ static inline bool canBreakBefore(char32_t character, LineBreak lineBreak)
     }
     if (character == noBreakSpace)
         return false;
-    auto isPunctuation = U_GET_GC_MASK(character) & (U_GC_PS_MASK | U_GC_PE_MASK | U_GC_PI_MASK | U_GC_PF_MASK | U_GC_PO_MASK);
-    return character == reverseSolidus || !isPunctuation;
+    auto isPunctuationOrSpace = U_GET_GC_MASK(character) & (U_GC_PS_MASK | U_GC_PE_MASK | U_GC_PI_MASK | U_GC_PF_MASK | U_GC_PO_MASK | U_GC_ZS_MASK);
+    return character == reverseSolidus || !isPunctuationOrSpace;
+}
+
+static inline bool canBreakWithinWord(StringView text, unsigned position, LineBreak lineBreak)
+{
+    ASSERT(position && position < text.length());
+    if (!canBreakBefore(text.codePointAt(position), lineBreak))
+        return false;
+
+    // break-all preserves the prohibitions after opening punctuation and numeric prefixes (UAX #14, LB14 and LB23a).
+    U16_BACK_1(text, 0, position);
+    auto previousClass = u_getIntPropertyValue(text.codePointAt(position), UCHAR_LINE_BREAK);
+    return previousClass != U_LB_OPEN_PUNCTUATION && previousClass != U_LB_PREFIX_NUMERIC;
 }
 
 static inline InlineContentBreaker::PartialRun firstCharacterBreakRespectingLineStartProhibitions(const InlineTextItem& inlineTextItem, const InlineContentBreaker::ContinuousContent::Run& textRun, InlineLayoutUnit contentLogicalRight)
 {
-    auto firstCharacterLength = TextUtil::firstUserPerceivedCharacterLength(inlineTextItem);
-    auto& fontCascade = textRun.style->fontCascade();
-    auto firstCharacterWidth = TextUtil::width(inlineTextItem, fontCascade, inlineTextItem.start(), inlineTextItem.start() + firstCharacterLength, contentLogicalRight);
-    if (inlineTextItem.inlineTextBox().content().is8Bit())
-        return { firstCharacterLength, firstCharacterWidth };
-
-    auto breakPosition = firstCharacterLength;
-    auto breakWidth = firstCharacterWidth;
-    auto text = inlineTextItem.inlineTextBox().content();
-    while (inlineTextItem.start() + breakPosition < inlineTextItem.end()) {
-        if (canBreakBefore(text[inlineTextItem.start() + breakPosition], textRun.style->lineBreak()))
-            break;
-        auto nextPosition = inlineTextItem.start() + breakPosition;
-        U16_FWD_1(text, nextPosition, inlineTextItem.end());
-        breakWidth = TextUtil::width(inlineTextItem, fontCascade, inlineTextItem.start(), nextPosition, contentLogicalRight);
-        breakPosition = nextPosition - inlineTextItem.start();
+    auto end = inlineTextItem.start() + TextUtil::firstUserPerceivedCharacterLength(inlineTextItem);
+    if (textRun.style->wordBreak() == WordBreak::BreakAll && textRun.style->lineBreak() != LineBreak::Anywhere) {
+        auto text = inlineTextItem.inlineTextBox().content();
+        while (end < inlineTextItem.end() && !canBreakWithinWord(text, end, textRun.style->lineBreak())) {
+            auto remaining = inlineTextItem.end() - end;
+            end += std::min(remaining, TextUtil::firstUserPerceivedCharacterLength(inlineTextItem.inlineTextBox(), end, remaining));
+        }
     }
-    return { breakPosition, breakWidth };
+    auto& fontCascade = textRun.style->fontCascade();
+    return { end - inlineTextItem.start(), TextUtil::width(inlineTextItem, fontCascade, inlineTextItem.start(), end, contentLogicalRight) };
 }
 
 NODELETE static const Style::ComputedStyle& wrappingStyle(const Box& layoutBox)
@@ -492,8 +496,10 @@ static inline std::optional<size_t> lastValidBreakingPosition(const InlineConten
             U16_SET_CP_START(text, left, index);
             // We should never find surrogates/segments across inline items.
             ASSERT(index >= inlineTextItem.start());
-            if (canBreakBefore(text[index], lineBreak))
-                return index == inlineTextItem.start() ? std::nullopt : std::make_optional(index);
+            if (index == left)
+                return { };
+            if (canBreakWithinWord(text, index, lineBreak))
+                return index;
         }
         return { };
     };
@@ -531,18 +537,16 @@ static std::optional<TextUtil::WordBreakLeft> midWordBreak(const InlineContentBr
     // Find out if the candidate position for arbitrary breaking is valid. We can't always break between any characters.
     auto lineBreak = textRun.style->lineBreak();
     auto text = inlineTextItem.inlineTextBox().content();
-    if (canBreakBefore(text[inlineTextItem.start() + wordBreak.length], lineBreak))
+    if (canBreakWithinWord(text, inlineTextItem.start() + wordBreak.length, lineBreak))
         return wordBreak;
 
     const auto left = inlineTextItem.start();
     auto right = left + wordBreak.length;
-    for (; right > left; --right) {
-        U16_SET_CP_START(text, left, right);
-        if (canBreakBefore(text[right], lineBreak))
-            break;
-    }
-    if (left == right)
-        return { };
+    do {
+        U16_BACK_1(text, left, right);
+        if (right == left)
+            return { };
+    } while (!canBreakWithinWord(text, right, lineBreak));
     return TextUtil::WordBreakLeft { right - left, TextUtil::width(inlineTextItem, fontCascade, left, right, runLogicalLeft) };
 }
 
@@ -658,30 +662,11 @@ std::optional<InlineContentBreaker::PartialRun> InlineContentBreaker::tryBreakin
                 }
                 if (canBreakBefore(inlineTextItem.inlineTextBox().content()[inlineTextItem.start()], style->lineBreak()))
                     return PartialRun { };
-                else {
-                    // Since this is an overflowing content and we are allowed to break at arbitrary position, we really ought to find a breaking position.
-                    // Unless of course it's really an unbreakable content with nothing but e.g. punctuation characters.
-                    // FIXME: This should be merged with the "let's keep the first character on the line" logic (see in InlineContentBreaker::processOverflowingContent)
-                    auto firstBreakablePosition = [&] () -> std::optional<TextUtil::WordBreakLeft> {
-                        if (lineStatus.hasContent)
-                            return { };
-                        auto text = inlineTextItem.inlineTextBox().content();
-                        const auto left = inlineTextItem.start();
-                        auto right = left;
-                        U16_SET_CP_START(text, left, right);
-                        while (right < inlineTextItem.end()) {
-                            U16_FWD_1(text, right, inlineTextItem.length());
-                            if (canBreakBefore(text[right], style->lineBreak())) {
-                                if (right == inlineTextItem.end())
-                                    return { };
-                                return TextUtil::WordBreakLeft { right - left, TextUtil::width(inlineTextItem, fontCascade, left, right, candidateTextRun.logicalLeft) };
-                            }
-                        }
-                        return { };
-                    };
-                    if (auto wordBreak = firstBreakablePosition())
-                        return PartialRun { wordBreak->length, wordBreak->logicalWidth };
-                }
+                if (lineStatus.hasContent)
+                    return { };
+                auto partialRun = firstCharacterBreakRespectingLineStartProhibitions(inlineTextItem, candidateRun, candidateTextRun.logicalLeft);
+                if (partialRun.length < inlineTextItem.length())
+                    return partialRun;
                 return { };
             }
 
