@@ -61,6 +61,9 @@ LayoutUnit GridBaselineAlignment::ascentForGridItem(const RenderBox& gridItem, S
     if (isParallel) {
         auto baseline = position == ItemPosition::Baseline ? gridItem.firstLineBaseline() : gridItem.lastLineBaseline();
         if (baseline) {
+            // https://drafts.csswg.org/css-align-3/#baseline-export
+            if (gridItem.isScrollContainerX() || gridItem.isScrollContainerY())
+                *baseline = std::clamp(*baseline, 0_lu, gridItem.logicalHeight());
             return gridItemMargin + *baseline;
         }
     }
