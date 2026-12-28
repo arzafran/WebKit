@@ -2392,14 +2392,23 @@ LayoutUnit RenderBlockFlow::adjustBlockChildForPagination(LayoutUnit logicalTopA
     return result;
 }
 
-static inline LayoutUnit calculateMinimumPageHeight(const Style::ComputedStyle& renderStyle, const InlineIterator::LineBoxIterator& lastLine, LayoutUnit lineTop, LayoutUnit lineBottom)
+static LayoutUnit calculateMinimumPageHeight(const RenderBlockFlow& flow, const InlineIterator::LineBoxIterator& lastLine, LayoutUnit lineTop, LayoutUnit lineBottom)
 {
-    // We may require a certain minimum number of lines per page in order to satisfy
-    // orphans and widows, and that may affect the minimum page height.
-    unsigned lineCount = std::max<unsigned>(renderStyle.orphans().tryValue().value_or(1).value, renderStyle.widows().tryValue().value_or(1).value);
-    if (lineCount > 1) {
+    // Orphans keeps the first lines together, and widows the last lines. There is a break point after every line in between.
+    size_t orphans = flow.style().orphans().tryValue().value_or(1).value;
+    size_t widows = flow.style().widows().tryValue().value_or(1).value;
+    size_t lineCount = flow.lineCount();
+    auto lineIndex = lastLine->lineIndex();
+    auto firstLineIndex = [&] -> size_t {
+        if ((orphans <= 1 && widows <= 1) || lineIndex >= lineCount)
+            return lineIndex;
+        if (lineIndex < orphans || lineCount < orphans + widows)
+            return 0;
+        return std::min(lineIndex, lineCount - widows);
+    }();
+    if (firstLineIndex < lineIndex) {
         auto line = lastLine;
-        for (unsigned i = 1; i < lineCount && line->previous(); i++)
+        while (line->lineIndex() > firstLineIndex && line->previous())
             line = line->previous();
 
         // FIXME: Paginating using line overflow isn't all fine. See FIXME in
@@ -2465,7 +2474,7 @@ RenderBlockFlow::LinePaginationAdjustment RenderBlockFlow::computeLineAdjustment
     auto logicalBottom = std::max(std::max(LayoutUnit { lineBox->logicalBottom() }, logicalOverflowBottom), floatMinimumBottom);
     auto lineHeight = logicalBottom - logicalOffset;
 
-    updateMinimumPageHeight(logicalOffset, calculateMinimumPageHeight(style(), lineBox, logicalOffset, logicalBottom));
+    updateMinimumPageHeight(logicalOffset, calculateMinimumPageHeight(*this, lineBox, logicalOffset, logicalBottom));
     logicalOffset += delta;
 
     LayoutUnit pageLogicalHeight = pageLogicalHeightForOffset(logicalOffset);
