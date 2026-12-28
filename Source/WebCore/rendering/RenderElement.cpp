@@ -1915,7 +1915,6 @@ CheckedPtr<const Style::ComputedStyle> RenderElement::targetTextPseudoStyle() co
 FloatRect RenderElement::strokeBoundingBoxInLocalCoordinates() const
 {
     // Map from SVG user space to the LBSE local coordinate system, anchored at nominalSVGLayoutLocation().
-    // FIXME: RenderSVGInline returns the bounding box of its <text>, not that of the <tspan> itself.
     auto boundingBox = strokeBoundingBox();
     if (!pageSettings().layerBasedSVGEngineEnabled || !isSVGLayerAwareDescendantRenderer())
         return boundingBox;
@@ -2042,6 +2041,13 @@ bool RenderElement::getTrailingCorner(FloatPoint& point, bool& insideFixed) cons
 
 LayoutRect RenderElement::absoluteAnchorRect(bool* insideFixed) const
 {
+    // SVG inlines share their text ancestor's stroke bounding box but have their own client rects.
+    if (isRenderSVGInline()) {
+        Vector<FloatQuad> quads;
+        absoluteQuads(quads, insideFixed);
+        return enclosingLayoutRect(unitedBoundingBoxes(quads));
+    }
+
     FloatPoint leading, trailing;
     bool leadingInFixed = false;
     bool trailingInFixed = false;
