@@ -623,6 +623,14 @@ auto Blending<AbsoluteControlPoint>::blend(const AbsoluteControlPoint& a, const 
 
 auto Blending<ArcCommand>::canBlend(const ArcCommand& a, const ArcCommand& b) -> bool
 {
+    // Percentages in a single radius and in a pair of radii resolve against different lengths.
+    auto hasSingleRelativeRadius = [](const ArcCommand& arc) {
+        auto* radius = std::get_if<LengthPercentage<>>(&arc.size);
+        return radius && radius->isPercentageOrCalc();
+    };
+    if (a.size.index() != b.size.index() && (hasSingleRelativeRadius(a) || hasSingleRelativeRadius(b)))
+        return false;
+
     return WebCore::Style::canBlend(a.toBy, b.toBy);
 }
 
