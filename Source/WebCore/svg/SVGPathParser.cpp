@@ -403,6 +403,13 @@ bool SVGPathParser::parsePathData(bool checkForInitialMoveTo)
 
         command = m_source->nextCommand(command);
 
+        // After closepath, a command other than moveto starts a new subpath at the same point.
+        if (m_pathParsingMode == NormalizedParsing && m_lastCommand == SVGPathSegType::ClosePath
+            && command != SVGPathSegType::MoveToAbs && command != SVGPathSegType::MoveToRel && command != SVGPathSegType::Unknown) {
+            m_consumer->moveTo(m_currentPoint, false, AbsoluteCoordinates);
+            m_closePath = false;
+        }
+
         if (m_lastCommand != SVGPathSegType::CurveToCubicAbs
             && m_lastCommand != SVGPathSegType::CurveToCubicRel
             && m_lastCommand != SVGPathSegType::CurveToCubicSmoothAbs
