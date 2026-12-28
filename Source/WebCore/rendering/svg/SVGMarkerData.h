@@ -67,7 +67,7 @@ public:
         if (markerData.m_elementIndex > 0) {
             SVGMarkerType markerType = markerData.m_elementIndex == 1 ? SVGMarkerType::Start : SVGMarkerType::Middle;
             SVGMarkerType markerTypeForOrientation;
-            if (markerData.m_previousWasMoveTo)
+            if (markerData.m_previousType == PathElement::Type::MoveToPoint)
                 markerTypeForOrientation = SVGMarkerType::Start;
             else if (element.type == PathElement::Type::MoveToPoint)
                 markerTypeForOrientation = SVGMarkerType::End;
@@ -78,17 +78,27 @@ public:
 
         // Update our marker data for this element.
         markerData.updateMarkerDataForPathElement(element);
-        markerData.m_previousWasMoveTo = element.type == PathElement::Type::MoveToPoint;
+        markerData.m_previousType = element.type;
         ++markerData.m_elementIndex;
     }
 
     void pathIsDone()
     {
         m_positions.append(MarkerPosition(SVGMarkerType::End, m_origin, currentAngle(SVGMarkerType::End)));
+        if (m_reverseStart && m_positions.first().type == SVGMarkerType::Start)
+            m_positions.first().angle -= 180;
     }
 
 private:
-    float currentAngle(SVGMarkerType type) const
+    static float bisectingAngle(double inAngle, double outAngle)
+    {
+        // At a reversal, take the clockwise bisector starting from the outgoing direction.
+        if (inAngle - outAngle > 180 || inAngle - outAngle <= -180)
+            inAngle += 360;
+        return narrowPrecisionToFloat(std::midpoint(inAngle, outAngle));
+    }
+
+    float currentAngle(SVGMarkerType type)
     {
         // For details of this calculation, see: http://www.w3.org/TR/SVG/single-page.html#painting-MarkerElement
         FloatPoint inSlope(m_inslopePoints[1] - m_inslopePoints[0]);
@@ -97,16 +107,18 @@ private:
         double inAngle = rad2deg(inSlope.slopeAngleRadians());
         double outAngle = rad2deg(outSlope.slopeAngleRadians());
 
+        // Both ends of a closed subpath use the bisector at the join.
+        if (m_previousType == PathElement::Type::CloseSubpath && m_subpathStartIndex < m_positions.size()) {
+            auto& start = m_positions[m_subpathStartIndex];
+            start.angle = bisectingAngle(inAngle, start.angle);
+            return start.angle;
+        }
+
         switch (type) {
         case SVGMarkerType::Start:
-            if (m_reverseStart)
-                return narrowPrecisionToFloat(outAngle - 180);
             return narrowPrecisionToFloat(outAngle);
         case SVGMarkerType::Middle:
-            // WK193015: Prevent bugs due to angles being non-continuous.
-            if (std::abs(inAngle - outAngle) > 180)
-                inAngle += 360;
-            return narrowPrecisionToFloat(std::midpoint(inAngle, outAngle));
+            return bisectingAngle(inAngle, outAngle);
         case SVGMarkerType::End:
             return narrowPrecisionToFloat(inAngle);
         }
@@ -142,14 +154,18 @@ private:
             m_origin = points[2];
             break;
         case PathElement::Type::MoveToPoint:
+            m_subpathStartIndex = m_positions.size();
             m_subpathStart = points[0];
-            [[fallthrough]];
+            m_origin = m_subpathStart;
+            updateInslope(m_origin);
+            break;
         case PathElement::Type::AddLineToPoint:
             updateInslope(points[0]);
             m_origin = points[0];
             break;
         case PathElement::Type::CloseSubpath:
-            updateInslope(m_subpathStart);
+            if (m_origin != m_subpathStart)
+                updateInslope(m_subpathStart);
             m_origin = m_subpathStart;
             break;
         }
@@ -157,12 +173,13 @@ private:
 
     Vector<MarkerPosition>& m_positions;
     unsigned m_elementIndex { 0 };
+    size_t m_subpathStartIndex { 0 };
     FloatPoint m_origin;
     FloatPoint m_subpathStart;
     std::array<FloatPoint, 2> m_inslopePoints;
     std::array<FloatPoint, 2> m_outslopePoints;
     bool m_reverseStart;
-    bool m_previousWasMoveTo { false };
+    PathElement::Type m_previousType { PathElement::Type::MoveToPoint };
 };
 
 } // namespace WebCore
