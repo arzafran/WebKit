@@ -23,6 +23,7 @@
 #include "BeforeUnloadEvent.h"
 #include "CommonVM.h"
 #include "ContentSecurityPolicy.h"
+#include "ErrorEvent.h"
 #include "EventNames.h"
 #include "HTMLElement.h"
 #include "JSDOMConvertNullable.h"
@@ -30,6 +31,7 @@
 #include "JSDOMGlobalObject.h"
 #include "JSDOMWindow.h"
 #include "JSDocument.h"
+#include "JSErrorHandler.h"
 #include "JSEvent.h"
 #include "JSEventTarget.h"
 #include "JSExecState.h"
@@ -230,8 +232,21 @@ void JSEventListener::handleEvent(ScriptExecutionContext& scriptExecutionContext
         }
     }
 
+    // https://html.spec.whatwg.org/multipage/webappapis.html#the-event-handler-processing-algorithm (special error event handling).
+    // JSErrorHandler does this for handlers set by script. The handler of an onerror content attribute on <body> gets here.
+    RefPtr windowErrorEvent = m_isAttribute && event.type() == eventNames().errorEvent && is<LocalDOMWindow>(event.currentTarget()) ? dynamicDowncast<ErrorEvent>(event) : nullptr;
+
     MarkedArgumentBuffer args;
-    args.append(toJS(lexicalGlobalObject, globalObject, event));
+    if (windowErrorEvent) {
+        JSErrorHandler::appendArguments(*globalObject, *windowErrorEvent, args);
+        if (auto* exception = scope.exception()) [[unlikely]] {
+            scope.clearException();
+            protect(event.target())->uncaughtExceptionInEventHandler();
+            reportException(jsFunctionGlobalObject, exception);
+            return;
+        }
+    } else
+        args.append(toJS(lexicalGlobalObject, globalObject, event));
     ASSERT(!args.hasOverflowed());
 
     VMEntryScope entryScope(vm, vm.entryScope ? vm.entryScope->globalObject() : lexicalGlobalObject);
@@ -290,7 +305,8 @@ void JSEventListener::handleEvent(ScriptExecutionContext& scriptExecutionContext
         return;
     }
 
-    if (retval.isFalse())
+    // The return value of an OnErrorEventHandler cancels the event when it is true, not when it is false.
+    if (windowErrorEvent ? retval.isTrue() : retval.isFalse())
         event.preventDefault();
 }
 

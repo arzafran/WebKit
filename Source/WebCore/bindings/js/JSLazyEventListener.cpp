@@ -54,8 +54,12 @@ struct JSLazyEventListener::CreationArguments {
     bool shouldUseSVGEventName;
 };
 
-static const String& functionParameters(bool shouldUseSVGEventName)
+// https://html.spec.whatwg.org/multipage/webappapis.html#getting-the-current-value-of-the-event-handler
+static const String& functionParameters(bool isWindowErrorHandler, bool shouldUseSVGEventName)
 {
+    static NeverDestroyed<const String> windowErrorString(MAKE_STATIC_STRING_IMPL("(event, source, lineno, colno, error)"));
+    if (isWindowErrorHandler)
+        return windowErrorString;
     static NeverDestroyed<const String> eventString(MAKE_STATIC_STRING_IMPL("(event)"));
     static NeverDestroyed<const String> evtString(MAKE_STATIC_STRING_IMPL("(evt)"));
     return shouldUseSVGEventName ? evtString : eventString;
@@ -73,7 +77,7 @@ NODELETE static TextPosition convertZeroToOne(const TextPosition& position)
 JSLazyEventListener::JSLazyEventListener(CreationArguments&& arguments, const URL& sourceURL, const TextPosition& sourcePosition)
     : JSEventListener(nullptr, arguments.wrapper, true, CreatedFromMarkup::Yes, mainThreadNormalWorldSingleton())
     , m_functionName(arguments.attributeName.localName().string())
-    , m_functionParameters(functionParameters(arguments.shouldUseSVGEventName))
+    , m_functionParameters(functionParameters(!arguments.node && arguments.attributeName.localName() == HTMLNames::onerrorAttr->localName(), arguments.shouldUseSVGEventName))
     , m_code(arguments.attributeValue)
     , m_sourceURL(sourceURL)
     , m_sourcePosition(convertZeroToOne(sourcePosition))

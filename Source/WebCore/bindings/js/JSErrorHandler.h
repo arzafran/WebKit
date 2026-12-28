@@ -35,10 +35,16 @@
 
 namespace WebCore {
 
+class ErrorEvent;
+class JSDOMGlobalObject;
+
 class JSErrorHandler final : public JSEventListener {
 public:
     static Ref<JSErrorHandler> create(JSC::JSObject& listener, JSC::JSObject& wrapper, bool isAttribute, DOMWrapperWorld&);
     virtual ~JSErrorHandler();
+
+    // Appends the five arguments of an OnErrorEventHandlerNonNull callback. Can throw.
+    static void appendArguments(JSDOMGlobalObject&, ErrorEvent&, JSC::MarkedArgumentBuffer&);
 
 private:
     JSErrorHandler(JSC::JSObject& listener, JSC::JSObject& wrapper, bool isAttribute, DOMWrapperWorld&);

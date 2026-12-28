@@ -63,6 +63,23 @@ Ref<JSErrorHandler> JSErrorHandler::create(JSC::JSObject& listener, JSC::JSObjec
 
 JSErrorHandler::~JSErrorHandler() = default;
 
+void JSErrorHandler::appendArguments(JSDOMGlobalObject& globalObject, ErrorEvent& errorEvent, MarkedArgumentBuffer& args)
+{
+    auto scope = DECLARE_THROW_SCOPE(globalObject.vm());
+
+    args.append(toJS<IDLDOMString>(globalObject, errorEvent.message()));
+    args.append(toJS<IDLUSVString>(globalObject, errorEvent.filename()));
+    args.append(toJS<IDLUnsignedLong>(errorEvent.lineno()));
+    args.append(toJS<IDLUnsignedLong>(errorEvent.colno()));
+
+    auto* jsErrorEvent = downcast<JSErrorEvent>(toJS(&globalObject, &globalObject, errorEvent));
+    RETURN_IF_EXCEPTION(scope, void());
+    auto error = jsErrorEvent->error(globalObject);
+    RETURN_IF_EXCEPTION(scope, void());
+    args.append(error);
+    ASSERT(!args.hasOverflowed());
+}
+
 void JSErrorHandler::handleEvent(ScriptExecutionContext& scriptExecutionContext, Event& event)
 {
     auto* errorEvent = dynamicDowncast<ErrorEvent>(event);
@@ -107,25 +124,13 @@ void JSErrorHandler::handleEvent(ScriptExecutionContext& scriptExecutionContext,
             VM& vm = globalObject->vm();
 
             MarkedArgumentBuffer args;
-            args.append(toJS<IDLDOMString>(*globalObject, errorEvent->message()));
-            args.append(toJS<IDLUSVString>(*globalObject, errorEvent->filename()));
-            args.append(toJS<IDLUnsignedLong>(errorEvent->lineno()));
-            args.append(toJS<IDLUnsignedLong>(errorEvent->colno()));
-
             {
                 auto scope = DECLARE_TOP_EXCEPTION_SCOPE(vm);
-                auto* jsErrorEvent = downcast<JSErrorEvent>(toJS(globalObject, globalObject, *errorEvent));
+                appendArguments(*globalObject, *errorEvent, args);
                 if (auto* exception = scope.exception()) [[unlikely]] {
                     scope.clearException();
                     return exception;
                 }
-                auto error = jsErrorEvent->error(*globalObject);
-                if (auto* exception = scope.exception()) [[unlikely]] {
-                    scope.clearException();
-                    return exception;
-                }
-                args.append(error);
-                ASSERT(!args.hasOverflowed());
             }
 
             VMEntryScope entryScope(vm, vm.entryScope ? vm.entryScope->globalObject() : globalObject);
