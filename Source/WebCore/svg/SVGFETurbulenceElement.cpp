@@ -91,6 +91,13 @@ void SVGFETurbulenceElement::attributeChanged(const QualifiedName& name, const A
     SVGFilterPrimitiveStandardAttributes::attributeChanged(name, oldValue, newValue, attributeModificationReason);
 }
 
+static FloatSize effectiveBaseFrequency(float baseFrequencyX, float baseFrequencyY)
+{
+    if (baseFrequencyX < 0 || baseFrequencyY < 0)
+        return { };
+    return { baseFrequencyX, baseFrequencyY };
+}
+
 bool SVGFETurbulenceElement::setFilterEffectAttribute(FilterEffect& filterEffect, const QualifiedName& attrName)
 {
     auto& effect = downcast<FETurbulence>(filterEffect);
@@ -100,8 +107,9 @@ bool SVGFETurbulenceElement::setFilterEffectAttribute(FilterEffect& filterEffect
     case AttributeNames::stitchTilesAttr:
         return effect.setStitchTiles(stitchTiles());
     case AttributeNames::baseFrequencyAttr: {
-        bool baseFrequencyXChanged = effect.setBaseFrequencyX(baseFrequencyX());
-        bool baseFrequencyYChanged = effect.setBaseFrequencyY(baseFrequencyY());
+        auto frequency = effectiveBaseFrequency(baseFrequencyX(), baseFrequencyY());
+        bool baseFrequencyXChanged = effect.setBaseFrequencyX(frequency.width());
+        bool baseFrequencyYChanged = effect.setBaseFrequencyY(frequency.height());
         return baseFrequencyXChanged || baseFrequencyYChanged;
     }
     case AttributeNames::seedAttr:
@@ -128,10 +136,8 @@ void SVGFETurbulenceElement::svgAttributeChanged(const QualifiedName& attrName)
 
 RefPtr<FilterEffect> SVGFETurbulenceElement::createFilterEffect(const FilterEffectVector&, const GraphicsContext&) const
 {
-    if (baseFrequencyX() < 0 || baseFrequencyY() < 0)
-        return nullptr;
-
-    return FETurbulence::create(type(), baseFrequencyX(), baseFrequencyY(), numOctaves(), seed(), stitchTiles() == SVG_STITCHTYPE_STITCH);
+    auto frequency = effectiveBaseFrequency(baseFrequencyX(), baseFrequencyY());
+    return FETurbulence::create(type(), frequency.width(), frequency.height(), numOctaves(), seed(), stitchTiles() == SVG_STITCHTYPE_STITCH);
 }
 
 } // namespace WebCore
