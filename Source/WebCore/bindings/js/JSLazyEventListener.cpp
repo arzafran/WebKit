@@ -112,6 +112,10 @@ JSLazyEventListener::~JSLazyEventListener() = default;
 
 JSObject* JSLazyEventListener::initializeJSFunction(ScriptExecutionContext& executionContext) const
 {
+    // An earlier attempt failed to compile the code and has reported the error.
+    if (m_code.isNull())
+        return nullptr;
+
     Ref executionContextDocument = downcast<Document>(executionContext);
 
     // As per the HTML specification [1], if this is an element's event handler, then document should be the
@@ -167,6 +171,8 @@ JSObject* JSLazyEventListener::initializeJSFunction(ScriptExecutionContext& exec
         SourceOrigin { m_sourceURL, CachedScriptFetcher::create(document->charset()) },
         m_sourceURL.string(), m_sourceTaintedOrigin, m_sourcePosition, overrideLineNumber, functionConstructorParametersEndPosition);
     if (scope.exception()) [[unlikely]] {
+        // Cleared first, because reporting runs script that can ask for this function again.
+        m_code = { };
         reportCurrentException(lexicalGlobalObject);
         scope.clearException();
         return nullptr;
