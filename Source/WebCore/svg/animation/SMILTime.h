@@ -31,6 +31,7 @@
 #include <cstdint>
 #include <limits>
 #include <wtf/Seconds.h>
+#include <wtf/text/AtomString.h>
 
 namespace WebCore {
 
@@ -75,18 +76,23 @@ public:
     {
     }
 
-    SMILTimeWithOrigin(const SMILTime& time, Origin origin)
+    SMILTimeWithOrigin(const SMILTime& time, Origin origin, const AtomString& syncbaseID = nullAtom())
         : m_time(time)
         , m_origin(origin)
+        , m_syncbaseID(syncbaseID)
     {
     }
 
     const SMILTime& time() const LIFETIME_BOUND { return m_time; }
     bool originIsScript() const { return m_origin == ScriptOrigin; }
+    // The ID in the syncbase condition that created this time. Null for all other times.
+    const AtomString& syncbaseID() const LIFETIME_BOUND { return m_syncbaseID; }
+    bool hasSameOrigin(const SMILTimeWithOrigin& other) const { return m_origin == other.m_origin && m_syncbaseID == other.m_syncbaseID; }
 
 private:
     SMILTime m_time;
     Origin m_origin;
+    AtomString m_syncbaseID;
 };
 
 // This has to compare the raw values to stay consistent with operator<=> below, which the compiler

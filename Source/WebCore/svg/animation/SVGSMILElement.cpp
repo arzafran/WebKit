@@ -268,7 +268,7 @@ static void insertSortedAndUnique(Vector<SMILTimeWithOrigin>& list, SMILTimeWith
     for (auto& existing : list.subspan(position)) {
         if (existing.time() != time.time())
             break;
-        if (existing.originIsScript() == time.originIsScript())
+        if (existing.hasSameOrigin(time))
             return;
     }
     list.insert(position, time);
@@ -723,12 +723,33 @@ void SVGSMILElement::conditionBaseChanged(const AtomString& baseID)
 {
     // This is called by an observer in m_conditionBaseObservers, so the observers have to stay.
     ASSERT(m_conditionsConnected);
+    RefPtr newSyncbase = dynamicDowncast<SVGSMILElement>(protect(treeScope())->getElementById(baseID));
+    bool syncbaseChanged = false;
     for (auto& condition : borrow(m_conditions).get()) {
         if (condition.m_baseID != baseID)
             continue;
+        if (condition.m_type == Condition::Type::Syncbase && condition.m_syncbase != newSyncbase)
+            syncbaseChanged = true;
         disconnectCondition(condition);
-        connectCondition(condition);
     }
+
+    unsigned removedTimeCount = 0;
+    if (syncbaseChanged) {
+        // The times created by the intervals of the old syncbase do not apply to the new one.
+        auto isFromOldSyncbase = [&](auto& time) {
+            return time.syncbaseID() == baseID;
+        };
+        removedTimeCount += m_beginTimes.removeAllMatching(isFromOldSyncbase);
+        removedTimeCount += m_endTimes.removeAllMatching(isFromOldSyncbase);
+    }
+
+    for (auto& condition : borrow(m_conditions).get()) {
+        if (condition.m_baseID == baseID)
+            connectCondition(condition);
+    }
+
+    if (removedTimeCount)
+        revalidateInterval(elapsed());
 }
 
 void SVGSMILElement::setAttributeName(const QualifiedName& attributeName)
@@ -1443,7 +1464,7 @@ void SVGSMILElement::createInstanceTimesFromSyncbase(SVGSMILElement* syncbase, S
                 time = syncbase->m_intervalEnd + condition.m_offset;
             if (!time.isFinite())
                 continue;
-            addInstanceTime(condition.m_beginOrEnd, SMILTimeWithOrigin(time, SMILTimeWithOrigin::ParserOrigin), eventTime);
+            addInstanceTime(condition.m_beginOrEnd, SMILTimeWithOrigin(time, SMILTimeWithOrigin::ParserOrigin, condition.m_baseID), eventTime);
         }
     }
 }
