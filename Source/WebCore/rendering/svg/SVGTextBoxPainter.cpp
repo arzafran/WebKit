@@ -600,7 +600,9 @@ void SVGTextBoxPainter::paintTextWithShadows(const Style::ComputedStyle& style, 
         return true;
     };
 
-    if (shadows.isNone()) {
+    // Only the raw geometry of the text contributes to a clipping path.
+    bool isRenderingClip = renderer().view().frameView().paintBehavior().contains(PaintBehavior::RenderingSVGClipOrMask);
+    if (shadows.isNone() || isRenderingClip) {
         draw(nullptr, false);
         return;
     }
