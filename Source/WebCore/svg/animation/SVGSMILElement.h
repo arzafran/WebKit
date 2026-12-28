@@ -29,11 +29,14 @@
 #include "SMILTime.h"
 #include "SVGElement.h"
 #include <wtf/Deque.h>
+#include <wtf/HashMap.h>
 #include <wtf/HashSet.h>
+#include <wtf/text/AtomStringHash.h>
 
 namespace WebCore {
 
 class ConditionEventListener;
+class IdTargetObserver;
 class SMILTimeContainer;
 class SVGSMILElement;
 
@@ -83,9 +86,10 @@ public:
     SMILTime previousIntervalBegin() const { return m_previousIntervalBegin; }
     SMILTime simpleDuration() const;
 
-    void seekToIntervalCorrespondingToTime(SMILTime elapsed);
-    void updateIntervalForProgress(SMILTime elapsed, bool seekToTime);
-    bool progress(SMILTime elapsed, SVGSMILElement& firstAnimation, bool seekToTime);
+    SMILTime nextIntervalChangeTime(SMILTime currentTime) const;
+    void updateInterval(SMILTime elapsed);
+    void seekInterval(SMILTime elapsed);
+    bool progress(SMILTime elapsed, SVGSMILElement& firstAnimation);
     NODELETE SMILTime nextProgressTime() const;
 
     void reset();
@@ -96,6 +100,7 @@ public:
 
     bool isContributing(SMILTime elapsed) const;
     NODELETE bool isFrozen() const;
+    bool isDisabledByConditionalProcessing() const;
 
     unsigned documentOrderIndex() const { return m_documentOrderIndex; }
     void setDocumentOrderIndex(unsigned index) { m_documentOrderIndex = index; }
@@ -107,6 +112,7 @@ public:
 
     void connectConditions();
     bool hasConditionsConnected() const { return m_conditionsConnected; }
+    void conditionBaseChanged(const AtomString& baseID);
     
     void dispatchPendingEvent(SMILEventSender*, const AtomString& eventType);
 
@@ -115,7 +121,11 @@ public:
 protected:
     enum ActiveState { Inactive, Active, Frozen };
     ActiveState activeState() const { return m_activeState; }
-    void setInactive() { m_activeState = Inactive; }
+    void setInactive()
+    {
+        m_activeState = Inactive;
+        m_previousActiveState = Inactive;
+    }
     void setNeedsAnimationRevalidation() { m_needsAnimationRevalidation = true; }
 
     bool rendererIsNeeded(const Style::ComputedStyle&) override { return false; }
@@ -146,24 +156,28 @@ private:
     void updateAttributeName();
 
     SMILTime findInstanceTime(BeginOrEnd, SMILTime minimumTime, bool equalsMinimumOK) const;
-    void resolveFirstInterval();
-    bool resolveNextInterval();
+    void resolveFirstInterval(SMILTime eventTime);
+    bool resolveNextInterval(SMILTime eventTime);
     void resolveInterval(bool first, SMILTime& beginResult, SMILTime& endResult) const;
     SMILTime resolveActiveEnd(SMILTime resolvedBegin, SMILTime resolvedEnd) const;
     SMILTime repeatingDuration() const;
     void checkRestart(SMILTime elapsed);
+    void seekToIntervalCorrespondingToTime(SMILTime elapsed);
+    void addInstanceTime(BeginOrEnd, SMILTimeWithOrigin, SMILTime eventTime);
     void listChanged(BeginOrEnd, SMILTime eventTime);
     void beginListChanged(SMILTime eventTime);
     void endListChanged(SMILTime eventTime);
+    void beginOrEndAttributeChanged(BeginOrEnd, const AtomString& value);
+    void revalidateInterval(SMILTime eventTime);
 
     // This represents conditions on elements begin or end list that need to be resolved on runtime
     // for example <animate begin="otherElement.begin + 8s; button.click" ... />
     struct Condition {
         enum class Type : bool { EventBase, Syncbase };
-        NODELETE Condition(Type, BeginOrEnd, const String& baseID, const AtomString& name, SMILTime offset, int repeats = -1);
+        NODELETE Condition(Type, BeginOrEnd, const AtomString& baseID, const AtomString& name, SMILTime offset, int repeats = -1);
         Type m_type;
         BeginOrEnd m_beginOrEnd;
-        String m_baseID;
+        AtomString m_baseID;
         AtomString m_name;
         SMILTime m_offset;
         int m_repeats { -1 };
@@ -175,9 +189,14 @@ private:
     RefPtr<Element> eventBaseFor(const Condition&);
 
     void disconnectConditions();
+    void connectCondition(Condition&);
+    void disconnectCondition(Condition&);
 
-    void notifyDependentsIntervalChanged();
-    void createInstanceTimesFromSyncbase(SVGSMILElement* syncbase);
+    void dispatchTimingEventSoon(const AtomString& eventType);
+    void dispatchRepeatEventSoon(unsigned repeat);
+
+    void notifyDependentsIntervalChanged(SMILTime eventTime);
+    void createInstanceTimesFromSyncbase(SVGSMILElement* syncbase, SMILTime eventTime);
     void addTimeDependent(SVGSMILElement*);
     void removeTimeDependent(SVGSMILElement*);
 
@@ -192,6 +211,7 @@ private:
     WeakPtr<SVGElement, WeakPtrImplWithEventTargetData> m_targetElement;
 
     Vector<Condition> m_conditions;
+    HashMap<AtomString, std::unique_ptr<IdTargetObserver>> m_conditionBaseObservers;
     bool m_conditionsConnected { false };
     bool m_hasEndEventConditions { false };
 
@@ -207,6 +227,7 @@ private:
     SMILTime m_intervalBegin { SMILTime::unresolved() };
     SMILTime m_intervalEnd { SMILTime::unresolved() };
 
+    // The begin of the last interval that became current. While active, this is the running interval.
     SMILTime m_previousIntervalBegin { SMILTime::unresolved() };
 
     ActiveState m_activeState { Inactive };
@@ -215,12 +236,8 @@ private:
     unsigned m_lastRepeat { 0 };
     unsigned m_documentOrderIndex { 0 };
 
-    // How updateIntervalForProgress() resolved the current interval for this frame, and the active
-    // state at the start of the frame; progress() consumes both (after the animations have been
-    // sorted by priority) to apply the value and fire begin/end events. NotContributing covers both
-    // an unresolved interval and a seek that landed before the interval began.
-    enum class ProgressDisposition : uint8_t { NotContributing, BeforeInterval, Resolved };
-    ProgressDisposition m_progressDisposition { ProgressDisposition::NotContributing };
+    // The active state when progress() last applied the animation, since the interval can change several
+    // times between two frames. It survives reset(), so that seekInterval() can tell what was running.
     ActiveState m_previousActiveState { Inactive };
 
     SMILTime m_nextProgressTime { 0 };

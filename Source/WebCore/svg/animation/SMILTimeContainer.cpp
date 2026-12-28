@@ -28,7 +28,6 @@
 #include "SMILTimeContainer.h"
 
 #include "DocumentPage.h"
-#include "ElementAncestorIteratorInlines.h"
 #include "ElementIterator.h"
 #include "Page.h"
 #include "SVGElementTypeHelpers.h"
@@ -83,8 +82,11 @@ void SMILTimeContainer::unschedule(SVGSMILElement* animation, SVGElement* target
 void SMILTimeContainer::notifyIntervalsChanged()
 {
     // Schedule updateAnimations() to be called asynchronously so multiple intervals
-    // can change with updateAnimations() only called once at the end.
-    startTimer(elapsed(), 0);
+    // can change with updateAnimations() only called once at the end. This includes a paused
+    // timeline: its time does not advance, but the change still applies to the current time.
+    if (!m_beginTime || !Page::nonUtilityPageCount())
+        return;
+    m_timer.startOneShot(0_s);
 }
 
 Seconds SMILTimeContainer::animationFrameDelay() const
@@ -138,19 +140,17 @@ void SMILTimeContainer::begin()
         return;
 
     MonotonicTime now = MonotonicTime::now();
-
-    // If 'm_presetStartTime' is set, the timeline was modified via setElapsed() before the document began.
-    // In this case pass on 'seekToTime=true' to updateAnimations().
-    m_beginTime = m_resumeTime = now - m_presetStartTime;
-    updateAnimations(SMILTime(m_presetStartTime), m_presetStartTime ? true : false);
-
+    m_beginTime = m_resumeTime = now;
     if (m_pauseTime) {
         m_pauseTime = now;
-        m_accumulatedActiveTime = m_presetStartTime;
-        m_timer.stop();
+        m_accumulatedActiveTime = 0_s;
     }
+    updateAnimations(0_s);
 
-    m_presetStartTime = 0_s;
+    // If 'm_presetStartTime' is set, the timeline was modified via setElapsed() before the document began.
+    // Seek only after the timeline began at 0, so animations that are active at 0 see the seek as well.
+    if (auto presetStartTime = std::exchange(m_presetStartTime, 0_s))
+        setElapsed(presetStartTime);
 }
 
 void SMILTimeContainer::pause()
@@ -232,7 +232,6 @@ void SMILTimeContainer::startTimer(SMILTime elapsed, SMILTime fireTime, SMILTime
 void SMILTimeContainer::timerFired()
 {
     ASSERT(!!m_beginTime);
-    ASSERT(!m_pauseTime);
     updateAnimations(elapsed());
 }
 
@@ -278,6 +277,42 @@ void SMILTimeContainer::processScheduledAnimations(NOESCAPE const Function<void(
     }
 }
 
+void SMILTimeContainer::updateIntervals(const Vector<AnimationsVector>& scheduledAnimations, SMILTime elapsed)
+{
+    // Intervals can begin, end and restart several times between two frames. Visit those times in order,
+    // so that each one is seen by the dependents of the interval and dispatches its events. Intervals can
+    // be arbitrarily short, so the number of visited times needs a limit. Past it, an animation moves on
+    // by one interval per frame.
+    static constexpr unsigned maximumStepCount = 1000;
+    SMILTime currentTime = std::min(m_lastUpdateTime, elapsed);
+    for (unsigned step = 0; step < maximumStepCount; ++step) {
+        SMILTime nextTime = SMILTime::unresolved();
+        for (auto& animations : scheduledAnimations) {
+            for (Ref animation : animations)
+                nextTime = std::min(nextTime, animation->nextIntervalChangeTime(currentTime));
+        }
+        if (nextTime > elapsed) {
+            // All changes so far are applied. notifyIntervalsChanged() starts the timer again for later ones.
+            m_timer.stop();
+            break;
+        }
+
+        currentTime = std::max(currentTime, nextTime);
+        for (auto& animations : scheduledAnimations) {
+            for (Ref animation : animations) {
+                if (animation->nextIntervalChangeTime(currentTime) <= currentTime)
+                    animation->updateInterval(currentTime);
+            }
+        }
+    }
+
+    for (auto& animations : scheduledAnimations) {
+        for (Ref animation : animations)
+            animation->updateInterval(elapsed);
+    }
+    m_lastUpdateTime = elapsed;
+}
+
 void SMILTimeContainer::updateAnimations(SMILTime elapsed, bool seekToTime)
 {
     ASSERT(Page::nonUtilityPageCount());
@@ -291,8 +326,8 @@ void SMILTimeContainer::updateAnimations(SMILTime elapsed, bool seekToTime)
     // schedule() or unschedule() and invalidate m_scheduledAnimations. See webkit.org/b/212192.
     auto scheduledAnimations = copyToVector(m_scheduledAnimations.values());
 
-    // Connect every animation before progressing any of them; connectConditions() can add instance
-    // times to another animation, but cannot run script, so the snapshot stays valid.
+    // Connect every animation and update every interval before progressing any animation. This can add
+    // instance times to another animation, but cannot run script, so the snapshot stays valid.
     for (auto& animations : scheduledAnimations) {
         for (Ref animation : animations) {
             if (!animation->hasConditionsConnected())
@@ -300,27 +335,24 @@ void SMILTimeContainer::updateAnimations(SMILTime elapsed, bool seekToTime)
         }
     }
 
+    if (seekToTime) {
+        for (auto& animations : scheduledAnimations) {
+            for (Ref animation : animations)
+                animation->seekInterval(elapsed);
+        }
+        m_lastUpdateTime = elapsed;
+    }
+
+    // Every interval must be up to date before sorting. An animation whose interval only restarts at
+    // (or before) the current time -- e.g. a sync-base dependent that just gained a new, later begin
+    // time -- must be sorted using that new interval, otherwise a lower-priority animation could
+    // incorrectly win the sandwich and its result would be applied last.
+    updateIntervals(scheduledAnimations, elapsed);
+
     Vector<Ref<SVGSMILElement>> animationsToApply;
     SMILTime earliestFireTime = SMILTime::unresolved();
 
-    // https://w3c.github.io/svgwg/svg2-draft/struct.html#ConditionalProcessing
-    auto isDisabledByConditionalProcessing = [](const SVGSMILElement& animation) {
-        for (Ref element : lineageOfType<SVGElement>(animation)) {
-            if (!element->isValid())
-                return true;
-        }
-        return false;
-    };
-
     for (auto& animations : scheduledAnimations) {
-        // Advance every animation's current interval to `elapsed` before sorting. An animation
-        // whose interval only restarts at (or before) the current time -- e.g. a sync-base
-        // dependent that just gained a new, later begin time -- must be sorted using that new
-        // interval, otherwise a lower-priority animation could incorrectly win the sandwich and
-        // its result would be applied last.
-        for (Ref animation : animations)
-            animation->updateIntervalForProgress(elapsed, seekToTime);
-
         // Sort according to priority. Elements with later begin time have higher priority.
         // In case of a tie, document order decides.
         // FIXME: This should also consider timing relationships between the elements. Dependents
@@ -333,7 +365,7 @@ void SMILTimeContainer::updateAnimations(SMILTime elapsed, bool seekToTime)
             ASSERT(animation->targetElement());
             ASSERT(animation->hasValidAttributeName());
 
-            if (isDisabledByConditionalProcessing(animation))
+            if (animation->isDisabledByConditionalProcessing())
                 continue;
 
             // Results are accumulated to the first animation that animates and contributes to a particular element/attribute pair.
@@ -344,7 +376,7 @@ void SMILTimeContainer::updateAnimations(SMILTime elapsed, bool seekToTime)
             }
 
             // This will calculate the contribution from the animation and add it to the resultsElement.
-            if (!animation->progress(elapsed, *firstAnimation, seekToTime) && firstAnimation == animation.ptr())
+            if (!animation->progress(elapsed, *firstAnimation) && firstAnimation == animation.ptr())
                 firstAnimation = nullptr;
 
             SMILTime nextFireTime = animation->nextProgressTime();

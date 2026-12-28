@@ -30,11 +30,13 @@
 #include "CSSPropertyNames.h"
 #include "Document.h"
 #include "DocumentPage.h"
+#include "ElementAncestorIteratorInlines.h"
 #include "Event.h"
 #include "EventListener.h"
 #include "EventNames.h"
 #include "EventSender.h"
 #include "FloatConversion.h"
+#include "IdTargetObserver.h"
 #include "LocalFrameView.h"
 #include "NameValidation.h"
 #include "NodeName.h"
@@ -48,6 +50,7 @@
 #include "SVGURIReference.h"
 #include "SVGUseElement.h"
 #include "SVGVisitedElementTracking.h"
+#include "TreeScopeInlines.h"
 #include "XLinkNames.h"
 #include <wtf/Borrow.h>
 #include <wtf/MathExtras.h>
@@ -123,7 +126,29 @@ void ConditionEventListener::handleEvent(ScriptExecutionContext&, Event& event)
     animation->addInstanceTime(m_condition->m_beginOrEnd, animation->elapsed() + m_condition->m_offset);
 }
 
-SVGSMILElement::Condition::Condition(Type type, BeginOrEnd beginOrEnd, const String& baseID, const AtomString& name, SMILTime offset, int repeats)
+class ConditionBaseObserver final : public IdTargetObserver {
+    WTF_MAKE_TZONE_ALLOCATED_INLINE(ConditionBaseObserver);
+    WTF_OVERRIDE_DELETE_FOR_CHECKED_PTR(ConditionBaseObserver);
+public:
+    ConditionBaseObserver(const AtomString& baseID, SVGSMILElement& animation)
+        : IdTargetObserver(protect(animation.treeScope())->idTargetObserverRegistry(), baseID)
+        , m_baseID(baseID)
+        , m_animation(animation)
+    {
+    }
+
+private:
+    void idTargetChanged(Element&) final
+    {
+        if (RefPtr animation = m_animation)
+            animation->conditionBaseChanged(m_baseID);
+    }
+
+    const AtomString m_baseID;
+    WeakPtr<SVGSMILElement, WeakPtrImplWithEventTargetData> m_animation;
+};
+
+SVGSMILElement::Condition::Condition(Type type, BeginOrEnd beginOrEnd, const AtomString& baseID, const AtomString& name, SMILTime offset, int repeats)
     : m_type(type)
     , m_beginOrEnd(beginOrEnd)
     , m_baseID(baseID)
@@ -184,6 +209,10 @@ void SVGSMILElement::buildPendingResource()
     if (svgTarget != targetElement())
         setTargetElement(svgTarget.get());
 
+    // Events count from the moment the element is in the document, even if the timeline has not begun.
+    if (!m_conditionsConnected)
+        connectConditions();
+
     if (!svgTarget) {
         // Do not register as pending if we are already pending this resource.
         if (treeScopeForReferences->isPendingSVGResource(*this, id))
@@ -228,6 +257,23 @@ inline void SVGSMILElement::updateAttributeName()
     setAttributeName(constructAttributeName());
 }
 
+static void insertSortedAndUnique(Vector<SMILTimeWithOrigin>& list, SMILTimeWithOrigin time)
+{
+    ASSERT(std::is_sorted(list.begin(), list.end()));
+    size_t position = std::lower_bound(list.begin(), list.end(), time) - list.begin();
+    // The list is only ordered by time, so entries sharing this time are contiguous
+    // starting at `position`. Skip the insertion if the same (time, origin) pair is
+    // already present to keep repeated beginElementAt/endElementAt calls from ballooning
+    // the list with duplicates.
+    for (auto& existing : list.subspan(position)) {
+        if (existing.time() != time.time())
+            break;
+        if (existing.originIsScript() == time.originIsScript())
+            return;
+    }
+    list.insert(position, time);
+}
+
 static inline void clearTimesWithDynamicOrigins(Vector<SMILTimeWithOrigin>& timeList)
 {
     timeList.removeAllMatching([] (const SMILTimeWithOrigin& time) {
@@ -252,18 +298,16 @@ void SVGSMILElement::reset()
 {
     stopAnimation(protect(targetElement()).get());
 
+    // seekInterval() still needs m_previousActiveState, m_previousIntervalBegin and m_lastRepeat.
     m_activeState = Inactive;
-    m_previousActiveState = Inactive;
     m_isWaitingForFirstInterval = true;
     m_intervalBegin = SMILTime::unresolved();
     m_intervalEnd = SMILTime::unresolved();
-    m_previousIntervalBegin = SMILTime::unresolved();
     m_lastPercent = 0;
-    m_lastRepeat = 0;
     m_nextProgressTime = 0;
     m_pendingRepeatIterations.clear();
     m_lastDispatchedRepeatIteration = 0;
-    resolveFirstInterval();
+    resolveFirstInterval(elapsed());
 }
 
 Node::NeedsPostConnectionSteps SVGSMILElement::insertionSteps(InsertionType insertionType, ContainerNode& parentOfInsertedTree)
@@ -286,10 +330,10 @@ Node::NeedsPostConnectionSteps SVGSMILElement::insertionSteps(InsertionType inse
 
     // "If no attribute is present, the default begin value (an offset-value of 0) must be evaluated."
     if (!hasAttributeWithoutSynchronization(SVGNames::beginAttr))
-        m_beginTimes.append(SMILTimeWithOrigin());
+        insertSortedAndUnique(m_beginTimes, SMILTimeWithOrigin());
 
     if (m_isWaitingForFirstInterval)
-        resolveFirstInterval();
+        resolveFirstInterval(elapsed());
 
     if (RefPtr timeContainer = m_timeContainer)
         timeContainer->notifyIntervalsChanged();
@@ -474,7 +518,7 @@ bool SVGSMILElement::parseCondition(StringView value, BeginOrEnd beginOrEnd)
     if (resolvedBaseID.contains('\\'))
         resolvedBaseID = resolvedBaseID.impl()->replace("\\."_s, "."_s);
 
-    m_conditions.append(Condition(type, beginOrEnd, WTF::move(resolvedBaseID), WTF::move(nameString), offset, repeats));
+    m_conditions.append(Condition(type, beginOrEnd, AtomString { WTF::move(resolvedBaseID) }, WTF::move(nameString), offset, repeats));
 
     if (type == Condition::Type::EventBase && beginOrEnd == End)
         m_hasEndEventConditions = true;
@@ -487,6 +531,12 @@ void SVGSMILElement::parseBeginOrEnd(StringView parseString, BeginOrEnd beginOrE
     Vector<SMILTimeWithOrigin>& timeList = beginOrEnd == Begin ? m_beginTimes : m_endTimes;
     if (beginOrEnd == End)
         m_hasEndEventConditions = false;
+
+    // Only instance times added through the DOM outlive the attribute value they were created with.
+    timeList.removeAllMatching([](auto& time) {
+        return !time.originIsScript();
+    });
+
     HashSet<double> existing;
     for (auto& time : timeList)
         existing.add(time.time().value());
@@ -523,24 +573,10 @@ void SVGSMILElement::attributeChanged(const QualifiedName& name, const AtomStrin
 
     switch (name.nodeName()) {
     case AttributeNames::beginAttr:
-        if (!m_conditions.isEmpty()) {
-            disconnectConditions();
-            m_conditions.clear();
-            parseBeginOrEnd(attributeWithoutSynchronization(SVGNames::endAttr), End);
-        }
-        parseBeginOrEnd(newValue, Begin);
-        if (isConnected())
-            connectConditions();
+        beginOrEndAttributeChanged(Begin, newValue);
         break;
     case AttributeNames::endAttr:
-        if (!m_conditions.isEmpty()) {
-            disconnectConditions();
-            m_conditions.clear();
-            parseBeginOrEnd(attributeWithoutSynchronization(SVGNames::beginAttr), Begin);
-        }
-        parseBeginOrEnd(newValue, End);
-        if (isConnected())
-            connectConditions();
+        beginOrEndAttributeChanged(End, newValue);
         break;
     case AttributeNames::onendAttr:
         setAttributeEventListener(eventNames().endEventEvent, name, newValue);
@@ -554,6 +590,25 @@ void SVGSMILElement::attributeChanged(const QualifiedName& name, const AtomStrin
     default:
         break;
     }
+}
+
+void SVGSMILElement::beginOrEndAttributeChanged(BeginOrEnd beginOrEnd, const AtomString& value)
+{
+    disconnectConditions();
+    m_conditions.removeAllMatching([&](auto& condition) {
+        return condition.m_beginOrEnd == beginOrEnd;
+    });
+    parseBeginOrEnd(value, beginOrEnd);
+
+    if (!isConnected())
+        return;
+
+    // Without the attribute, the default begin value is an offset of 0. insertionSteps() adds it otherwise.
+    if (beginOrEnd == Begin && value.isNull())
+        insertSortedAndUnique(m_beginTimes, SMILTimeWithOrigin());
+
+    connectConditions();
+    revalidateInterval(elapsed());
 }
 
 void SVGSMILElement::svgAttributeChanged(const QualifiedName& attrName)
@@ -590,16 +645,6 @@ void SVGSMILElement::svgAttributeChanged(const QualifiedName& attrName)
         setInactive();
         break;
     }
-    case AttributeNames::beginAttr:
-        if (isConnected())
-            listChanged(Begin, elapsed());
-        setInactive();
-        break;
-    case AttributeNames::endAttr:
-        if (isConnected())
-            listChanged(End, elapsed());
-        setInactive();
-        break;
     default:
         break;
     }
@@ -617,27 +662,33 @@ void SVGSMILElement::connectConditions()
         disconnectConditions();
     m_conditionsConnected = true;
     for (auto& condition : borrow(m_conditions).get()) {
-        if (condition.m_type == Condition::Type::EventBase) {
-            ASSERT(!condition.m_syncbase);
-            RefPtr eventBase = eventBaseFor(condition);
-            if (!eventBase)
-                continue;
-            ASSERT(!condition.m_eventListener);
-            condition.m_eventListener = ConditionEventListener::create(this, &condition);
-            eventBase->addEventListener(condition.m_name, *condition.m_eventListener);
-        } else if (condition.m_type == Condition::Type::Syncbase) {
-            ASSERT(!condition.m_baseID.isEmpty());
-            condition.m_syncbase = protect(treeScope())->getElementById(condition.m_baseID);
-            if (!condition.m_syncbase)
-                continue;
-            RefPtr svgSMILElement = dynamicDowncast<SVGSMILElement>(*condition.m_syncbase);
-            if (!svgSMILElement) {
-                condition.m_syncbase = nullptr;
-                continue;
-            }
-            svgSMILElement->addTimeDependent(this);
+        if (!condition.m_baseID.isEmpty()) {
+            m_conditionBaseObservers.ensure(condition.m_baseID, [&] {
+                return makeUnique<ConditionBaseObserver>(condition.m_baseID, *this);
+            });
         }
+        connectCondition(condition);
     }
+}
+
+void SVGSMILElement::connectCondition(Condition& condition)
+{
+    if (condition.m_type == Condition::Type::EventBase) {
+        ASSERT(!condition.m_syncbase);
+        RefPtr eventBase = eventBaseFor(condition);
+        if (!eventBase)
+            return;
+        ASSERT(!condition.m_eventListener);
+        condition.m_eventListener = ConditionEventListener::create(this, &condition);
+        eventBase->addEventListener(condition.m_name, *condition.m_eventListener);
+        return;
+    }
+
+    ASSERT(!condition.m_baseID.isEmpty());
+    RefPtr syncbase = dynamicDowncast<SVGSMILElement>(protect(treeScope())->getElementById(condition.m_baseID));
+    condition.m_syncbase = syncbase;
+    if (syncbase)
+        syncbase->addTimeDependent(this);
 }
 
 void SVGSMILElement::disconnectConditions()
@@ -645,26 +696,42 @@ void SVGSMILElement::disconnectConditions()
     if (!m_conditionsConnected)
         return;
     m_conditionsConnected = false;
+    m_conditionBaseObservers.clear();
+    for (auto& condition : borrow(m_conditions).get())
+        disconnectCondition(condition);
+}
+
+void SVGSMILElement::disconnectCondition(Condition& condition)
+{
+    if (condition.m_type == Condition::Type::EventBase) {
+        ASSERT(!condition.m_syncbase);
+        if (!condition.m_eventListener)
+            return;
+        // Note: It's a memory optimization to try to remove our condition
+        // event listener, but it's not guaranteed to work, since we have
+        // no guarantee that eventBaseFor() will be able to find our condition's
+        // original eventBase. So, we also have to disconnect ourselves from
+        // our condition event listener, in case it later fires.
+        if (RefPtr eventBase = eventBaseFor(condition))
+            eventBase->removeEventListener(condition.m_name, protect(*condition.m_eventListener), { .capture = false });
+        protect(condition.m_eventListener)->disconnectAnimation();
+        condition.m_eventListener = nullptr;
+        return;
+    }
+
+    if (RefPtr syncbase = std::exchange(condition.m_syncbase, nullptr))
+        downcast<SVGSMILElement>(*syncbase).removeTimeDependent(this);
+}
+
+void SVGSMILElement::conditionBaseChanged(const AtomString& baseID)
+{
+    // This is called by an observer in m_conditionBaseObservers, so the observers have to stay.
+    ASSERT(m_conditionsConnected);
     for (auto& condition : borrow(m_conditions).get()) {
-        if (condition.m_type == Condition::Type::EventBase) {
-            ASSERT(!condition.m_syncbase);
-            if (!condition.m_eventListener)
-                continue;
-            // Note: It's a memory optimization to try to remove our condition
-            // event listener, but it's not guaranteed to work, since we have
-            // no guarantee that eventBaseFor() will be able to find our condition's
-            // original eventBase. So, we also have to disconnect ourselves from
-            // our condition event listener, in case it later fires.
-            RefPtr eventBase = eventBaseFor(condition);
-            if (eventBase)
-                eventBase->removeEventListener(condition.m_name, protect(*condition.m_eventListener), { .capture = false });
-            protect(condition.m_eventListener)->disconnectAnimation();
-            condition.m_eventListener = nullptr;
-        } else if (condition.m_type == Condition::Type::Syncbase) {
-            if (condition.m_syncbase)
-                protect(downcast<SVGSMILElement>(condition.m_syncbase))->removeTimeDependent(this);
-        }
-        condition.m_syncbase = nullptr;
+        if (condition.m_baseID != baseID)
+            continue;
+        disconnectCondition(condition);
+        connectCondition(condition);
     }
 }
 
@@ -697,8 +764,7 @@ void SVGSMILElement::setTargetElement(SVGElement* target)
 
     // disconnectConditions() must run while m_targetElement still points at the old target, since
     // eventBaseFor() resolves element-relative conditions against targetElement().
-    if (oldTarget)
-        disconnectConditions();
+    disconnectConditions();
 
     // If the animation state is not Inactive, always reset to a clear state before leaving the old target element.
     if (m_activeState != Inactive)
@@ -803,30 +869,18 @@ SMILTime SVGSMILElement::simpleDuration() const
     return std::min(dur(), SMILTime::indefinite());
 }
 
-static void insertSortedAndUnique(Vector<SMILTimeWithOrigin>& list, SMILTimeWithOrigin time)
-{
-    ASSERT(std::is_sorted(list.begin(), list.end()));
-    size_t position = std::lower_bound(list.begin(), list.end(), time) - list.begin();
-    // The list is only ordered by time, so entries sharing this time are contiguous
-    // starting at `position`. Skip the insertion if the same (time, origin) pair is
-    // already present to keep repeated beginElementAt/endElementAt calls from ballooning
-    // the list with duplicates.
-    for (auto& existing : list.subspan(position)) {
-        if (existing.time() != time.time())
-            break;
-        if (existing.originIsScript() == time.originIsScript())
-            return;
-    }
-    list.insert(position, time);
-}
-
 void SVGSMILElement::addInstanceTime(BeginOrEnd beginOrEnd, SMILTime time, SMILTimeWithOrigin::Origin origin)
 {
     SMILTime elapsed = this->elapsed();
     if (elapsed.isUnresolved())
         return;
-    insertSortedAndUnique(beginOrEnd == Begin ? m_beginTimes : m_endTimes, SMILTimeWithOrigin(time, origin));
-    listChanged(beginOrEnd, elapsed);
+    addInstanceTime(beginOrEnd, SMILTimeWithOrigin(time, origin), elapsed);
+}
+
+void SVGSMILElement::addInstanceTime(BeginOrEnd beginOrEnd, SMILTimeWithOrigin time, SMILTime eventTime)
+{
+    insertSortedAndUnique(beginOrEnd == Begin ? m_beginTimes : m_endTimes, time);
+    listChanged(beginOrEnd, eventTime);
 }
 
 SMILTime SVGSMILElement::findInstanceTime(BeginOrEnd beginOrEnd, SMILTime minimumTime, bool equalsMinimumOK) const
@@ -930,25 +984,29 @@ void SVGSMILElement::resolveInterval(bool first, SMILTime& beginResult, SMILTime
     endResult = SMILTime::unresolved();
 }
     
-void SVGSMILElement::resolveFirstInterval()
+void SVGSMILElement::resolveFirstInterval(SMILTime eventTime)
 {
     SMILTime begin;
     SMILTime end;
     resolveInterval(true, begin, end);
     ASSERT(!begin.isIndefinite());
 
-    if (!begin.isUnresolved() && (begin != m_intervalBegin || end != m_intervalEnd)) {
-        m_intervalBegin = begin;
-        m_intervalEnd = end;
-        notifyDependentsIntervalChanged();
-        m_nextProgressTime = std::min(m_nextProgressTime, m_intervalBegin);
+    if (begin == m_intervalBegin && end == m_intervalEnd)
+        return;
 
-        if (RefPtr timeContainer = m_timeContainer)
-            timeContainer->notifyIntervalsChanged();
-    }
+    m_intervalBegin = begin;
+    m_intervalEnd = end;
+    if (begin.isUnresolved())
+        return;
+
+    notifyDependentsIntervalChanged(eventTime);
+    m_nextProgressTime = std::min(m_nextProgressTime, m_intervalBegin);
+
+    if (RefPtr timeContainer = m_timeContainer)
+        timeContainer->notifyIntervalsChanged();
 }
 
-bool SVGSMILElement::resolveNextInterval()
+bool SVGSMILElement::resolveNextInterval(SMILTime eventTime)
 {
     SMILTime begin;
     SMILTime end;
@@ -958,7 +1016,7 @@ bool SVGSMILElement::resolveNextInterval()
     if (!begin.isUnresolved() && begin != m_intervalBegin) {
         m_intervalBegin = begin;
         m_intervalEnd = end;
-        notifyDependentsIntervalChanged();
+        notifyDependentsIntervalChanged(eventTime);
         m_nextProgressTime = std::min(m_nextProgressTime, m_intervalBegin);
         return true;
     }
@@ -985,7 +1043,7 @@ void SVGSMILElement::listChanged(BeginOrEnd beginOrEnd, SMILTime eventTime)
 void SVGSMILElement::beginListChanged(SMILTime eventTime)
 {
     if (m_isWaitingForFirstInterval) {
-        resolveFirstInterval();
+        resolveFirstInterval(eventTime);
         return;
     }
 
@@ -1007,22 +1065,17 @@ void SVGSMILElement::beginListChanged(SMILTime eventTime)
     SMILTime oldBegin = m_intervalBegin;
     m_intervalEnd = eventTime;
     resolveInterval(false, m_intervalBegin, m_intervalEnd);
-    ASSERT(!m_intervalBegin.isUnresolved());
-    if (m_intervalBegin == oldBegin)
+    // The end list may have no time left for the new begin time.
+    if (m_intervalBegin == oldBegin || !m_intervalBegin.isFinite())
         return;
 
-    if (m_activeState == Active && m_intervalBegin > eventTime) {
-        m_activeState = determineActiveState(eventTime);
-        if (m_activeState != Active)
-            endedActiveInterval();
-    }
-    notifyDependentsIntervalChanged();
+    notifyDependentsIntervalChanged(eventTime);
 }
 
 void SVGSMILElement::endListChanged(SMILTime eventTime)
 {
     if (m_isWaitingForFirstInterval) {
-        resolveFirstInterval();
+        resolveFirstInterval(eventTime);
         return;
     }
 
@@ -1040,7 +1093,35 @@ void SVGSMILElement::endListChanged(SMILTime eventTime)
         return;
 
     m_intervalEnd = newEnd;
-    notifyDependentsIntervalChanged();
+    notifyDependentsIntervalChanged(eventTime);
+}
+
+void SVGSMILElement::revalidateInterval(SMILTime eventTime)
+{
+    if (m_isWaitingForFirstInterval)
+        resolveFirstInterval(eventTime);
+    else if (eventTime < m_intervalBegin) {
+        // The next interval has not begun yet, so it can still be replaced or go away.
+        if (restart() != RestartNever) {
+            m_intervalEnd = eventTime;
+            resolveInterval(false, m_intervalBegin, m_intervalEnd);
+            if (m_intervalBegin.isFinite())
+                notifyDependentsIntervalChanged(eventTime);
+        }
+    } else if (eventTime < m_intervalEnd) {
+        // The begin of a running interval is fixed. If the end list has no time left for it, end it now.
+        SMILTime newEnd = findInstanceTime(End, m_intervalBegin, false);
+        newEnd = newEnd.isUnresolved() && !m_hasEndEventConditions ? m_intervalBegin : resolveActiveEnd(m_intervalBegin, newEnd);
+        if (newEnd != m_intervalEnd) {
+            m_intervalEnd = newEnd;
+            notifyDependentsIntervalChanged(eventTime);
+        }
+    } else
+        beginListChanged(eventTime);
+
+    m_nextProgressTime = eventTime;
+    if (RefPtr timeContainer = m_timeContainer)
+        timeContainer->notifyIntervalsChanged();
 }
 
 void SVGSMILElement::checkRestart(SMILTime elapsed)
@@ -1058,12 +1139,12 @@ void SVGSMILElement::checkRestart(SMILTime elapsed)
         SMILTime nextBegin = findInstanceTime(Begin, m_intervalBegin, false);
         if (nextBegin < m_intervalEnd) {
             m_intervalEnd = nextBegin;
-            notifyDependentsIntervalChanged();
+            notifyDependentsIntervalChanged(elapsed);
         }
     }
 
     if (elapsed >= m_intervalEnd)
-        resolveNextInterval();
+        resolveNextInterval(elapsed);
 }
 
 void SVGSMILElement::seekToIntervalCorrespondingToTime(SMILTime elapsed)
@@ -1095,14 +1176,14 @@ void SVGSMILElement::seekToIntervalCorrespondingToTime(SMILTime elapsed)
         if (nextBegin < m_intervalEnd && elapsed >= nextBegin) {
             // End current interval, and start a new interval from the 'nextBegin' time.
             m_intervalEnd = nextBegin;
-            if (!resolveNextInterval())
+            if (!resolveNextInterval(elapsed))
                 break;
             continue;
         }
 
         // If the desired 'elapsed' time is past the current interval, advance to the next.
         if (elapsed >= m_intervalEnd) {
-            if (!resolveNextInterval())
+            if (!resolveNextInterval(elapsed))
                 break;
             continue;
         }
@@ -1129,9 +1210,14 @@ float SVGSMILElement::calculateAnimationPercentAndRepeat(SMILTime elapsed, unsig
     SMILTime repeatingDuration = this->repeatingDuration();
 
     // Clamp the page-controlled repeat count to prevent overflow.
-    if ((elapsed >= m_intervalEnd && !repeatingDuration.isIndefinite()) || activeTime > repeatingDuration) {
+    if ((elapsed >= m_intervalEnd && m_intervalEnd >= m_intervalBegin + repeatingDuration) || activeTime > repeatingDuration) {
         repeat = clampTo<unsigned>(repeatingDuration.value() / simpleDuration.value());
         if (repeat && !fmod(repeatingDuration.value(), simpleDuration.value()))
+            --repeat;
+    } else if (elapsed >= m_intervalEnd) {
+        double iterations = (m_intervalEnd - m_intervalBegin).value() / simpleDuration.value();
+        repeat = clampTo<unsigned>(iterations);
+        if (repeat && iterations - repeat < std::numeric_limits<float>::epsilon())
             --repeat;
     } else
         repeat = clampTo<unsigned>(activeTime.value() / simpleDuration.value());
@@ -1183,102 +1269,137 @@ bool SVGSMILElement::isContributing(SMILTime elapsed) const
     return (m_activeState == Active && (fill() == FillFreeze || elapsed <= m_intervalBegin + repeatingDuration())) || m_activeState == Frozen;
 }
     
-void SVGSMILElement::updateIntervalForProgress(SMILTime elapsed, bool seekToTime)
+bool SVGSMILElement::isDisabledByConditionalProcessing() const
 {
-    ASSERT(m_timeContainer);
-
-    if (!m_conditionsConnected)
-        connectConditions();
-
-    // Remember the state at the start of the frame so progress() can fire begin/end events for
-    // whatever transition happens now.
-    m_previousActiveState = m_activeState;
-
-    if (!m_intervalBegin.isFinite()) {
-        m_progressDisposition = ProgressDisposition::NotContributing;
-        return;
+    // https://w3c.github.io/svgwg/svg2-draft/struct.html#ConditionalProcessing
+    for (Ref element : lineageOfType<SVGElement>(*this)) {
+        if (!element->isValid())
+            return true;
     }
-
-    // The interval hasn't begun yet: keep the current (frozen or inactive) state.
-    if (elapsed < m_intervalBegin) {
-        m_progressDisposition = ProgressDisposition::BeforeInterval;
-        return;
-    }
-
-    m_previousIntervalBegin = m_intervalBegin;
-
-    if (m_isWaitingForFirstInterval) {
-        m_isWaitingForFirstInterval = false;
-        resolveFirstInterval();
-    }
-
-    if (seekToTime) {
-        seekToIntervalCorrespondingToTime(elapsed);
-        if (elapsed < m_intervalBegin) {
-            // elapsed is not within an interval.
-            m_progressDisposition = ProgressDisposition::NotContributing;
-            return;
-        }
-    }
-
-    // Resolve the current interval before progress() computes the animation percent. checkRestart()
-    // may end the current interval and start a new one; computing the percent afterwards (in
-    // progress(), against the resolved interval) ensures a just-restarted interval yields ~0 rather
-    // than the previous interval's end value. See https://bugs.webkit.org/show_bug.cgi?id=196596
-    checkRestart(elapsed);
-
-    m_activeState = determineActiveState(elapsed);
-    m_progressDisposition = ProgressDisposition::Resolved;
+    return false;
 }
 
-bool SVGSMILElement::progress(SMILTime elapsed, SVGSMILElement& firstAnimation, bool seekToTime)
+void SVGSMILElement::dispatchTimingEventSoon(const AtomString& eventType)
+{
+    if (hasValidAttributeType() && !isDisabledByConditionalProcessing())
+        smilEventSenderSingleton().dispatchEventSoon(*this, eventType);
+}
+
+void SVGSMILElement::dispatchRepeatEventSoon(unsigned repeat)
+{
+    if (!hasValidAttributeType() || isDisabledByConditionalProcessing())
+        return;
+    m_pendingRepeatIterations.append(repeat);
+    smilEventSenderSingleton().dispatchEventSoon(*this, eventNames().repeatEventEvent);
+}
+
+SMILTime SVGSMILElement::nextIntervalChangeTime(SMILTime currentTime) const
+{
+    if (m_activeState == Active) {
+        // beginListChanged() already replaced the running interval, because it was over.
+        if (m_intervalBegin != m_previousIntervalBegin)
+            return currentTime;
+        SMILTime nextBegin = findInstanceTime(Begin, m_intervalBegin, false);
+        return nextBegin < m_intervalEnd && restart() == RestartAlways ? nextBegin : m_intervalEnd;
+    }
+    return m_isWaitingForFirstInterval || currentTime < m_intervalEnd ? m_intervalBegin : SMILTime::unresolved();
+}
+
+void SVGSMILElement::updateInterval(SMILTime elapsed)
 {
     ASSERT(m_timeContainer);
-    ASSERT(m_isWaitingForFirstInterval || m_intervalBegin.isFinite());
 
-    // The interval and active state for this frame were resolved by updateIntervalForProgress(),
-    // which runs for every scheduled animation before they are sorted by priority.
-    switch (m_progressDisposition) {
-    case ProgressDisposition::NotContributing:
-        // Either the interval is unresolved (m_intervalBegin is unresolved) or a seek landed before
-        // the interval began; in both cases m_intervalBegin is the next time worth revisiting.
-        m_nextProgressTime = m_intervalBegin;
-        return false;
+    bool wasActive = m_activeState == Active;
+    if (!wasActive && elapsed < m_intervalBegin)
+        return;
 
-    case ProgressDisposition::BeforeInterval: {
-        ASSERT(m_activeState != Active);
-        bool isFrozen = (m_activeState == Frozen);
-        if (isFrozen) {
-            if (this == &firstAnimation)
-                startAnimation();
-            if (std::exchange(m_needsAnimationRevalidation, false))
-                startedActiveInterval();
-            updateAnimation(m_lastPercent, m_lastRepeat);
+    SMILTime runningIntervalBegin = m_previousIntervalBegin;
+    if (wasActive && m_intervalBegin == runningIntervalBegin) {
+        // Sample before moving on to another interval. If the element freezes, it keeps this value.
+        unsigned repeat = 0;
+        m_lastPercent = calculateAnimationPercentAndRepeat(elapsed, repeat);
+        if (repeat && repeat != m_lastRepeat)
+            dispatchRepeatEventSoon(repeat);
+        m_lastRepeat = repeat;
+    }
+
+    if (elapsed >= m_intervalBegin) {
+        m_previousIntervalBegin = m_intervalBegin;
+        if (m_isWaitingForFirstInterval) {
+            m_isWaitingForFirstInterval = false;
+            resolveFirstInterval(elapsed);
         }
-        m_nextProgressTime = m_intervalBegin;
-        // If the animation is frozen, it's still contributing.
-        return isFrozen;
+        checkRestart(elapsed);
     }
 
-    case ProgressDisposition::Resolved:
-        break;
+    m_activeState = determineActiveState(elapsed);
+    bool isActive = m_activeState == Active;
+    bool didRestart = wasActive && isActive && m_intervalBegin != runningIntervalBegin;
+
+    if (wasActive && (!isActive || didRestart))
+        dispatchTimingEventSoon(eventNames().endEventEvent);
+    if (wasActive && !isActive)
+        endedActiveInterval();
+    if (isActive && (!wasActive || didRestart)) {
+        m_previousIntervalBegin = m_intervalBegin;
+        m_lastRepeat = 0;
+        dispatchTimingEventSoon(eventNames().beginEventEvent);
+    }
+}
+
+void SVGSMILElement::seekInterval(SMILTime elapsed)
+{
+    ASSERT(m_timeContainer);
+
+    // A seek does not run the intervals between the old and the new time. Only the difference between
+    // the interval that was running before reset() and the one at the new time is reported.
+    // reset() already stopped the animation, so progress() has to start it again.
+    bool wasActive = std::exchange(m_previousActiveState, Inactive) == Active;
+    SMILTime runningIntervalBegin = m_previousIntervalBegin;
+
+    if (elapsed >= m_intervalBegin) {
+        m_isWaitingForFirstInterval = false;
+        resolveFirstInterval(elapsed);
+        seekToIntervalCorrespondingToTime(elapsed);
+    }
+    if (elapsed >= m_intervalBegin) {
+        checkRestart(elapsed);
+        m_activeState = determineActiveState(elapsed);
+        m_previousIntervalBegin = m_intervalBegin;
     }
 
-    // Compute the percent/repeat against the interval resolved by updateIntervalForProgress().
+    bool isActive = m_activeState == Active;
+    bool isSameInterval = wasActive && isActive && m_intervalBegin == runningIntervalBegin;
+    if (wasActive && !isSameInterval)
+        dispatchTimingEventSoon(eventNames().endEventEvent);
+    if (!isActive)
+        return;
+    if (!isSameInterval)
+        dispatchTimingEventSoon(eventNames().beginEventEvent);
+
+    // Coalesce the skipped iterations of the running interval into a single event, so that repeat(n)
+    // conditions still resolve. Moving into the first iteration that repeats is not reported.
     unsigned repeat = 0;
-    float percent = 0;
-    if (elapsed < m_intervalBegin) {
-        // checkRestart() advanced us to an interval that begins in the future (a gap between
-        // intervals); a frozen element holds its last value until that interval begins.
-        percent = m_lastPercent;
-        repeat = m_lastRepeat;
-    } else
-        percent = calculateAnimationPercentAndRepeat(elapsed, repeat);
+    m_lastPercent = calculateAnimationPercentAndRepeat(elapsed, repeat);
+    if (isSameInterval && repeat > 1 && repeat != m_lastRepeat)
+        dispatchRepeatEventSoon(repeat);
+    m_lastRepeat = repeat;
+}
 
-    ActiveState oldActiveState = m_previousActiveState;
+bool SVGSMILElement::progress(SMILTime elapsed, SVGSMILElement& firstAnimation)
+{
+    ASSERT(m_timeContainer);
+
+    // The interval and the active state for this frame were resolved by updateInterval(), which runs
+    // for every scheduled animation before they are sorted by priority.
+    ActiveState oldActiveState = std::exchange(m_previousActiveState, m_activeState);
     bool animationIsContributing = isContributing(elapsed);
 
     if (animationIsContributing) {
+        // Between two intervals, a frozen element holds the last value of the interval that ended.
+        if (elapsed >= m_intervalBegin)
+            m_lastPercent = calculateAnimationPercentAndRepeat(elapsed, m_lastRepeat);
+
         // Only start the animation of the lowest priority animation that animates and contributes to a particular element/attribute pair.
         if (this == &firstAnimation)
             startAnimation();
@@ -1286,44 +1407,17 @@ bool SVGSMILElement::progress(SMILTime elapsed, SVGSMILElement& firstAnimation, 
         if (std::exchange(m_needsAnimationRevalidation, false) || oldActiveState == Inactive)
             startedActiveInterval();
 
-        // Only send repeat events here during normal animation run.
-        // When seekToTime is true, all repeat events are handled in the seekToTime block below.
-        if (!seekToTime && repeat && repeat != m_lastRepeat) {
-            m_pendingRepeatIterations.append(repeat);
-            smilEventSenderSingleton().dispatchEventSoon(*this, eventNames().repeatEventEvent);
-        }
-
-        updateAnimation(percent, repeat);
-        m_lastPercent = percent;
-        m_lastRepeat = repeat;
+        updateAnimation(m_lastPercent, m_lastRepeat);
     }
 
-    if (oldActiveState == Active && m_activeState != Active) {
-        smilEventSenderSingleton().dispatchEventSoon(*this, eventNames().endEventEvent);
-        endedActiveInterval();
-        if (m_activeState != Frozen)
-            stopAnimation(protect(targetElement()).get());
-    } else if (oldActiveState != Active && m_activeState == Active)
-        smilEventSenderSingleton().dispatchEventSoon(*this, eventNames().beginEventEvent);
-
-    // Triggering all the pending events if the animation timeline is changed.
-    // Handle repeat events entirely here when seeking.
-    if (seekToTime) {
-        if (m_activeState == Inactive || m_activeState == Frozen)
-            smilEventSenderSingleton().dispatchEventSoon(*this, eventNames().endEventEvent);
-
-        // Coalesce the skipped repeat iterations into a single event instead of one per interval.
-        if (repeat > 1 || (repeat && m_activeState == Inactive)) {
-            m_pendingRepeatIterations.append(repeat);
-            smilEventSenderSingleton().dispatchEventSoon(*this, eventNames().repeatEventEvent);
-        }
-    }
+    if (oldActiveState == Active && m_activeState == Inactive)
+        stopAnimation(protect(targetElement()).get());
 
     m_nextProgressTime = calculateNextProgressTime(elapsed);
     return animationIsContributing;
 }
     
-void SVGSMILElement::notifyDependentsIntervalChanged()
+void SVGSMILElement::notifyDependentsIntervalChanged(SMILTime eventTime)
 {
     ASSERT(m_intervalBegin.isFinite());
 
@@ -1336,10 +1430,10 @@ void SVGSMILElement::notifyDependentsIntervalChanged()
     SVGVisitedElementTracking::Scope recursionScope(recursionTracking, *this);
 
     for (Ref dependent : m_timeDependents)
-        dependent->createInstanceTimesFromSyncbase(this);
+        dependent->createInstanceTimesFromSyncbase(this, eventTime);
 }
     
-void SVGSMILElement::createInstanceTimesFromSyncbase(SVGSMILElement* syncbase)
+void SVGSMILElement::createInstanceTimesFromSyncbase(SVGSMILElement* syncbase, SMILTime eventTime)
 {
     // FIXME: To be really correct, this should handle updating exising interval by changing 
     // the associated times instead of creating new ones.
@@ -1354,7 +1448,7 @@ void SVGSMILElement::createInstanceTimesFromSyncbase(SVGSMILElement* syncbase)
                 time = syncbase->m_intervalEnd + condition.m_offset;
             if (!time.isFinite())
                 continue;
-            addInstanceTime(condition.m_beginOrEnd, time);
+            addInstanceTime(condition.m_beginOrEnd, SMILTimeWithOrigin(time, SMILTimeWithOrigin::ParserOrigin), eventTime);
         }
     }
 }
@@ -1363,7 +1457,7 @@ void SVGSMILElement::addTimeDependent(SVGSMILElement* animation)
 {
     m_timeDependents.add(*animation);
     if (m_intervalBegin.isFinite())
-        animation->createInstanceTimesFromSyncbase(this);
+        animation->createInstanceTimesFromSyncbase(this, elapsed());
 }
     
 void SVGSMILElement::removeTimeDependent(SVGSMILElement* animation)

@@ -78,6 +78,7 @@ private:
     using AnimationsVector = Vector<WeakRef<SVGSMILElement, WeakPtrImplWithEventTargetData>>;
     using GroupedAnimationsMap = HashMap<ElementAttributePair, AnimationsVector>;
 
+    void updateIntervals(const Vector<AnimationsVector>&, SMILTime elapsed);
     void processScheduledAnimations(NOESCAPE const Function<void(SVGSMILElement&)>&);
     NODELETE void updateDocumentOrderIndexes();
     void sortByPriority(AnimationsVector& smilElements, SMILTime elapsed);
@@ -88,6 +89,7 @@ private:
     Seconds m_accumulatedActiveTime { 0_s };
     MonotonicTime m_resumeTime;
     Seconds m_presetStartTime { 0_s };
+    SMILTime m_lastUpdateTime { 0 };
 
     bool m_documentOrderIndexesDirty { false };
     Timer m_timer;
