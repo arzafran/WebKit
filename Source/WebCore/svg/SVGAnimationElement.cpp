@@ -60,10 +60,13 @@ SVGAnimationElement::SVGAnimationElement(const QualifiedName& tagName, Document&
 
 static Vector<float> parseKeyTimes(StringView value, bool verifyOrder)
 {
-    auto keyTimes = value.split(';');
+    value = value.trim(isUnicodeCompatibleASCIIWhitespace<char16_t>);
+    if (value.endsWith(';'))
+        value = value.left(value.length() - 1);
+
     Vector<float> result;
 
-    for (auto keyTime : keyTimes) {
+    for (auto keyTime : value.splitAllowingEmptyEntries(';')) {
         keyTime = keyTime.trim(isUnicodeCompatibleASCIIWhitespace<char16_t>);
 
         bool ok;
@@ -275,10 +278,10 @@ void SVGAnimationElement::updateAnimationMode()
     // http://www.w3.org/TR/2001/REC-smil-animation-20010904/#AnimFuncValues
     if (hasAttribute(SVGNames::valuesAttr))
         setAnimationMode(AnimationMode::Values);
-    else if (!toValue().isEmpty())
-        setAnimationMode(fromValue().isEmpty() ? AnimationMode::To : AnimationMode::FromTo);
-    else if (!byValue().isEmpty())
-        setAnimationMode(fromValue().isEmpty() ? AnimationMode::By : AnimationMode::FromBy);
+    else if (hasAttribute(SVGNames::toAttr))
+        setAnimationMode(hasAttribute(SVGNames::fromAttr) ? AnimationMode::FromTo : AnimationMode::To);
+    else if (hasAttribute(SVGNames::byAttr))
+        setAnimationMode(hasAttribute(SVGNames::fromAttr) ? AnimationMode::FromBy : AnimationMode::By);
     else
         setAnimationMode(AnimationMode::None);
 }
@@ -346,11 +349,6 @@ bool SVGAnimationElement::isAccumulated() const
     return value == sumAtom() && animationMode() != AnimationMode::To;
 }
 
-bool SVGAnimationElement::isTargetAttributeCSSProperty(SVGElement* targetElement, const QualifiedName& attributeName)
-{
-    return targetElement->isAnimatedStyleAttribute(attributeName);
-}
-
 void SVGAnimationElement::calculateKeyTimesForCalcModePaced()
 {
     ASSERT(calcMode() == CalcMode::Paced);
@@ -389,7 +387,7 @@ NODELETE static inline double solveEpsilon(double duration) { return 1 / (200 * 
 
 const Vector<float>& SVGAnimationElement::keyTimes() const
 {
-    return (calcMode() == CalcMode::Paced && animationMode() != AnimationMode::Path) ? m_keyTimesForPaced : m_keyTimesFromAttribute;
+    return (calcMode() == CalcMode::Paced && m_keyPoints.isEmpty() && animationMode() != AnimationMode::Path) ? m_keyTimesForPaced : m_keyTimesFromAttribute;
 }
 
 unsigned SVGAnimationElement::calculateKeyTimesIndex(float percent) const
@@ -425,7 +423,7 @@ float SVGAnimationElement::calculatePercentFromKeyPoints(float percent) const
     const auto& keyTimes = m_keyTimesFromAttribute;
 
     ASSERT(!m_keyPoints.isEmpty());
-    ASSERT(calcMode() != CalcMode::Paced || animationMode() == AnimationMode::Path);
+    ASSERT(calcMode() != CalcMode::Paced || hasTagName(SVGNames::animateMotionTag));
     ASSERT(keyTimes.size() > 1);
     ASSERT(m_keyPoints.size() == keyTimes.size());
 
@@ -464,7 +462,7 @@ void SVGAnimationElement::currentValuesFromKeyPoints(float percent, float& effec
 {
     ASSERT(!m_keyPoints.isEmpty());
     ASSERT(m_keyPoints.size() == keyTimes().size());
-    ASSERT(calcMode() != CalcMode::Paced);
+    ASSERT(calcMode() != CalcMode::Paced || hasTagName(SVGNames::animateMotionTag));
     effectivePercent = calculatePercentFromKeyPoints(percent);
     unsigned index = effectivePercent == 1 ? m_values.size() - 2 : static_cast<unsigned>(effectivePercent * (m_values.size() - 1));
     from = m_values[index];
@@ -490,7 +488,7 @@ void SVGAnimationElement::currentValuesForValuesAnimation(float percent, float& 
         if (downcast<SVGAnimateElementBase>(*this).isDiscreteAnimator())
             calcMode = CalcMode::Discrete;
     }
-    if (!m_keyPoints.isEmpty() && calcMode != CalcMode::Paced)
+    if (!m_keyPoints.isEmpty())
         return currentValuesFromKeyPoints(percent, effectivePercent, from, to);
     
     const auto& keyTimes = this->keyTimes();
@@ -583,7 +581,7 @@ void SVGAnimationElement::startedActiveInterval()
             && (!hasAttributeWithoutSynchronization(SVGNames::keyPointsAttr) || (keyTimes.size() > 1 && keyTimes.size() == m_keyPoints.size()));
         if (m_animationValid)
             m_animationValid = setToAtEndOfDurationValue(m_values.last());
-        if (calcMode == CalcMode::Paced && m_animationValid)
+        if (calcMode == CalcMode::Paced && m_animationValid && m_keyPoints.isEmpty())
             calculateKeyTimesForCalcModePaced();
     } else if (animationMode == AnimationMode::Path)
         m_animationValid = !hasAttributeWithoutSynchronization(SVGNames::keyPointsAttr) || (keyTimes.size() > 1 && keyTimes.size() == m_keyPoints.size());
@@ -608,7 +606,7 @@ void SVGAnimationElement::updateAnimation(float percent, unsigned repeatCount)
             m_lastValuesAnimationFrom = from;
             m_lastValuesAnimationTo = to;
         }
-    } else if (!m_keyPoints.isEmpty() && (calcMode != CalcMode::Paced || animationMode == AnimationMode::Path))
+    } else if (!m_keyPoints.isEmpty())
         effectivePercent = calculatePercentFromKeyPoints(percent);
     else if (m_keyPoints.isEmpty() && calcMode == CalcMode::Spline && keyTimes().size() > 1)
         effectivePercent = calculatePercentForSpline(percent, calculateKeyTimesIndex(percent));

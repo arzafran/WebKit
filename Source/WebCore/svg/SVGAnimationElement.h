@@ -52,8 +52,6 @@ public:
     void endElement() { endElementAt(0); }
     void endElementAt(float offset);
 
-    static bool isTargetAttributeCSSProperty(SVGElement*, const QualifiedName&);
-
     bool isValid() const override { return SVGTests::isValid(); }
 
     bool isAdditive() const override;
@@ -113,6 +111,10 @@ protected:
     void setAnimationMode(AnimationMode animationMode) { m_animationMode = animationMode; }
     void setCalcMode(CalcMode calcMode) { m_calcMode = calcMode; }
 
+    NODELETE const Vector<float>& keyTimes() const LIFETIME_BOUND;
+    NODELETE unsigned calculateKeyTimesIndex(float percent) const;
+    bool hasKeyPoints() const { return !m_keyPoints.isEmpty(); }
+
     void animationAttributeChanged() override;
 
 private:
@@ -126,14 +128,12 @@ private:
     virtual void calculateAnimatedValue(float percent, unsigned repeatCount) = 0;
     virtual std::optional<float> calculateDistance(const String& /*fromString*/, const String& /*toString*/) = 0;
 
-    NODELETE const Vector<float>& keyTimes() const LIFETIME_BOUND;
     void currentValuesForValuesAnimation(float percent, float& effectivePercent, String& from, String& to);
     void calculateKeyTimesForCalcModePaced();
     float calculatePercentFromKeyPoints(float percent) const;
     void currentValuesFromKeyPoints(float percent, float& effectivePercent, String& from, String& to) const;
     float calculatePercentForSpline(float percent, unsigned splineIndex) const;
     NODELETE float calculatePercentForFromTo(float percent) const;
-    NODELETE unsigned calculateKeyTimesIndex(float percent) const;
 
     void setCalcMode(const AtomString&);
 
