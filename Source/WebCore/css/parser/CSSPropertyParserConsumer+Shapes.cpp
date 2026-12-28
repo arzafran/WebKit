@@ -691,8 +691,9 @@ static std::optional<CSS::ArcCommand> consumeShapeArcCommand(CSSParserTokenRange
     if (!length1)
         return { };
     auto length2 = MetaConsumer<CSS::LengthPercentage<>>::consume(range, state);
-    if (!length2)
-        length2 = length1; // Copy `length1` to `length2` if there is only one length consumed.
+    auto size = length2
+        ? CSS::ArcCommand::SizeOfEllipse { SpaceSeparatedSize<CSS::LengthPercentage<>> { WTF::move(*length1), WTF::move(*length2) } }
+        : CSS::ArcCommand::SizeOfEllipse { WTF::move(*length1) };
 
     std::optional<CSS::ArcSweep> arcSweep;
     std::optional<CSS::ArcSize> arcSize;
@@ -747,7 +748,7 @@ static std::optional<CSS::ArcCommand> consumeShapeArcCommand(CSSParserTokenRange
 
     return CSS::ArcCommand {
         .toBy = WTF::move(*toBy),
-        .size = { WTF::move(*length1), WTF::move(*length2) },
+        .size = WTF::move(size),
         .arcSweep = arcSweep.value_or(CSS::ArcSweep { CSS::Keyword::Ccw { } }),
         .arcSize = arcSize.value_or(CSS::ArcSize { CSS::Keyword::Small { } }),
         .rotation = angle.value_or(0_css_deg)

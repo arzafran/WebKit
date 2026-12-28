@@ -332,7 +332,7 @@ struct ArcCommand {
     using By = ByCoordinatePair;
     Variant<To, By> toBy;
 
-    using SizeOfEllipse = MinimallySerializingSpaceSeparatedSize<LengthPercentage<>>;
+    using SizeOfEllipse = Variant<LengthPercentage<>, SpaceSeparatedSize<LengthPercentage<>>>;
     SizeOfEllipse size;
 
     ArcSweep arcSweep;

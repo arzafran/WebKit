@@ -218,10 +218,7 @@ void Serialize<ArcCommand>::operator()(StringBuilder& builder, const Serializati
     serializationForCSS(builder, context, value.toBy);
 
     builder.append(' ', nameLiteralForSerialization(CSSValueID::Of), ' ');
-    if (value.size.width() == value.size.height())
-        serializationForCSS(builder, context, value.size.width());
-    else
-        serializationForCSS(builder, context, value.size);
+    serializationForCSS(builder, context, value.size);
 
     if (!std::holds_alternative<CSS::Keyword::Ccw>(value.arcSweep)) {
         builder.append(' ');

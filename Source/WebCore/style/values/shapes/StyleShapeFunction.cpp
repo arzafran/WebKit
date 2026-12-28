@@ -43,18 +43,25 @@
 
 namespace WebCore::Style {
 
-// https://drafts.csswg.org/css-shapes-1/#typedef-shape-arc-command
+// https://drafts.csswg.org/css-shapes-2/#typedef-shape-arc-command
 static FloatSize resolveArcCommandRadius(const ArcCommand::SizeOfEllipse& size, FloatSize boxSize, ZoomFactor zoom)
 {
-    // If only one <length-percentage> is provided, both radiuses use the provided value.
-    // In that case, <percentage> values are resolved against the direction-agnostic size
-    // the reference box (similar to the circle() function).
-    if (size.width() == size.height()) {
-        auto directionAgnosticSize = boxSize.diagonalLength() / std::numbers::sqrt2_v<float>;
-        auto radius = evaluate<float>(size.width(), directionAgnosticSize, zoom);
-        return { radius, radius };
-    }
-    return evaluate<FloatSize>(size, boxSize, zoom);
+    return WTF::switchOn(size,
+        [&](const LengthPercentage<>& radius) -> FloatSize {
+            // If only one <length-percentage> is provided, both radiuses use the provided value.
+            // In that case, <percentage> values are resolved against the direction-agnostic size
+            // of the reference box (similar to the circle() function).
+            auto directionAgnosticSize = boxSize.diagonalLength() / std::numbers::sqrt2_v<float>;
+            auto evaluatedRadius = evaluate<float>(radius, directionAgnosticSize, zoom);
+            return { evaluatedRadius, evaluatedRadius };
+        },
+        [&](const SpaceSeparatedSize<LengthPercentage<>>& radii) -> FloatSize {
+            return {
+                evaluate<float>(radii.width(), boxSize.width(), zoom),
+                evaluate<float>(radii.height(), boxSize.height(), zoom),
+            };
+        }
+    );
 }
 
 // MARK: - Shape
@@ -546,7 +553,7 @@ private:
         m_commands.append(
             ArcCommand {
                 .toBy = fromOffsetPoint(offsetPoint, mode),
-                .size = {
+                .size = SpaceSeparatedSize<LengthPercentage<>> {
                     LengthPercentage<>::Dimension { r1 },
                     LengthPercentage<>::Dimension { r2 }
                 },
@@ -621,9 +628,26 @@ auto Blending<ArcCommand>::canBlend(const ArcCommand& a, const ArcCommand& b) ->
 
 auto Blending<ArcCommand>::blend(const ArcCommand& a, const ArcCommand& b, const BlendingContext& context) -> ArcCommand
 {
+    auto blendSize = [](const ArcCommand::SizeOfEllipse& aSize, const ArcCommand::SizeOfEllipse& bSize, const BlendingContext& context) -> ArcCommand::SizeOfEllipse {
+        return WTF::visit(WTF::makeVisitor(
+            [&](const LengthPercentage<>& a, const LengthPercentage<>& b) -> ArcCommand::SizeOfEllipse {
+                return WebCore::Style::blend(a, b, context);
+            },
+            [&](const SpaceSeparatedSize<LengthPercentage<>>& a, const SpaceSeparatedSize<LengthPercentage<>>& b) -> ArcCommand::SizeOfEllipse {
+                return WebCore::Style::blend(a, b, context);
+            },
+            [&](const LengthPercentage<>& a, const SpaceSeparatedSize<LengthPercentage<>>& b) -> ArcCommand::SizeOfEllipse {
+                return WebCore::Style::blend(SpaceSeparatedSize<LengthPercentage<>> { a, a }, b, context);
+            },
+            [&](const SpaceSeparatedSize<LengthPercentage<>>& a, const LengthPercentage<>& b) -> ArcCommand::SizeOfEllipse {
+                return WebCore::Style::blend(a, SpaceSeparatedSize<LengthPercentage<>> { b, b }, context);
+            }
+        ), aSize, bSize);
+    };
+
     return {
         .toBy = WebCore::Style::blend(a.toBy, b.toBy, context),
-        .size = WebCore::Style::blend(a.size, b.size, context),
+        .size = blendSize(a.size, b.size, context),
         .arcSweep = blendWithPreferredValue(a.arcSweep, b.arcSweep, ArcSweep { CSS::Keyword::Cw { } }, context),
         .arcSize = blendWithPreferredValue(a.arcSize, b.arcSize, ArcSize { CSS::Keyword::Large { } }, context),
         .rotation = WebCore::Style::blend(a.rotation, b.rotation, context),
