@@ -103,6 +103,7 @@ private:
 
     RefPtr<FilterEffect> m_effect;
     FilterEffectPlacement m_effectPlacement;
+    bool m_effectSelfTaintsOrigin { false };
 
     // Spec: If the x/y attribute is not specified, the effect is as if a value of "0%" were specified.
     // Spec: If the width/height attribute is not specified, the effect is as if a value of "100%" were specified.

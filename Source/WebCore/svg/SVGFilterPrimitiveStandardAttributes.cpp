@@ -108,6 +108,7 @@ RefPtr<FilterEffect> SVGFilterPrimitiveStandardAttributes::filterEffect(const Fi
     if (!effect)
         return nullptr;
 
+    m_effectSelfTaintsOrigin = taintsOrigin();
     updateTaintsOrigin(*effect, inputs);
 
     // §16.4: feDisplacementMap is a pass-through when in2 is tainted. The taint can come from the source graphic, which
@@ -134,9 +135,9 @@ void SVGFilterPrimitiveStandardAttributes::primitiveAttributeChanged(const Quali
 {
     RefPtr effect = m_effect;
     // §16.3: a self-taint flip (e.g. flood-color toggled to/from currentColor) needs a graph
-    // rebuild so downstream taint propagation is redone. The effect can also be tainted by the
-    // source graphic of one of the clients that share it, which would hide a flip.
-    if (effect && (effect->taintsOrigin() || taintsOrigin())) {
+    // rebuild so downstream taint propagation is redone. Do not compare with the taint of the
+    // effect, which can also come from its inputs.
+    if (effect && m_effectSelfTaintsOrigin != taintsOrigin()) {
         markFilterEffectForRebuild();
         return;
     }
