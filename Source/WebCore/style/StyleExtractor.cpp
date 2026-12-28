@@ -520,6 +520,7 @@ WTF::String Extractor::propertyValueSerialization(CSSPropertyID propertyID, cons
         case CSSPropertyID::GridColumn:
         case CSSPropertyID::GridRow:
         case CSSPropertyID::GridTemplate:
+        case CSSPropertyID::Mask:
             return true;
         default:
             return false;

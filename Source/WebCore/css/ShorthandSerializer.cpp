@@ -879,8 +879,10 @@ String ShorthandSerializer::serializeLayered() const
                 } else {
                     // Always serialize positions to at least 2 values.
                     // https://drafts.csswg.org/css-values-4/#position-serialization
-                    if (!layerValues.skip(j - 1))
+                    if (!layerValues.skip(j - 1) || !layerValues.skip(j)) {
+                        layerValues.skip(j - 1) = false;
                         layerValues.skip(j) = false;
+                    }
                 }
             }
 
@@ -896,9 +898,16 @@ String ShorthandSerializer::serializeLayered() const
 
             hasUnskippedValue = true;
 
-            // If we encounter one of the reset-only "animation" longhands and the value was not skipped,
+            // If we encounter one of the reset-only "animation" or "mask" longhands and the value was not skipped,
             // then it was set to a non-initial value and we cannot serialize it.
-            if (longhand == CSSPropertyID::AnimationTimeline || longhand == CSSPropertyID::AnimationRangeStart || longhand == CSSPropertyID::AnimationRangeEnd)
+            if (longhand == CSSPropertyID::AnimationTimeline
+                || longhand == CSSPropertyID::AnimationRangeStart
+                || longhand == CSSPropertyID::AnimationRangeEnd
+                || longhand == CSSPropertyID::MaskBorderSource
+                || longhand == CSSPropertyID::MaskBorderSlice
+                || longhand == CSSPropertyID::MaskBorderWidth
+                || longhand == CSSPropertyID::MaskBorderOutset
+                || longhand == CSSPropertyID::MaskBorderRepeat)
                 return String();
 
             // The syntax for background-size means that if it is present, background-position must be too.
