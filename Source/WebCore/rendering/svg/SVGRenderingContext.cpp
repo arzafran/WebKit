@@ -30,6 +30,7 @@
 #include "CSSFilterRenderer.h"
 #include "DisplayIteratorBox.h"
 #include "DocumentPage.h"
+#include "LegacyRenderSVGContainer.h"
 #include "LegacyRenderSVGImage.h"
 #include "LegacyRenderSVGResourceClipper.h"
 #include "LegacyRenderSVGResourceFilter.h"
@@ -53,6 +54,7 @@
 #include "SVGVisitedRendererTracking.h"
 #include "Settings.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
+#include "StyleTextShadow.h"
 #include <numbers>
 #include <wtf/MathExtras.h>
 
@@ -222,6 +224,21 @@ void SVGRenderingContext::prepareToRenderSVGContent(RenderElement& renderer, Pai
     m_renderingFlags |= RenderingPrepared;
 }
 
+// The bounds of everything the renderer paints, before its own filter, clip and mask apply.
+static FloatRect visualContentBoundingBox(const RenderElement& renderer)
+{
+    if (is<LegacyRenderSVGContainer>(renderer))
+        return SVGRenderSupport::computeContainerBoundingBoxes(renderer, RepaintRectCalculation::Accurate).repaintBoundingBox;
+
+    auto boundingBox = renderer.strokeBoundingBox();
+    if (is<RenderSVGText>(renderer)) {
+        CheckedRef style = renderer.style();
+        if (auto& textShadow = style->textShadow(); !textShadow.isNone())
+            Style::adjustRectForShadow(boundingBox, textShadow, style->usedZoomForLength());
+    }
+    return boundingBox;
+}
+
 // Returns false if the content of the renderer should not be painted.
 bool SVGRenderingContext::beginCSSFilter()
 {
@@ -237,7 +254,7 @@ bool SVGRenderingContext::beginCSSFilter()
     if (m_paintInfo->paintBehavior.contains(PaintBehavior::RecordCanvasDrawable) && CSSFilterRenderer::hasFEImageTaintingOrigin(renderer, filter))
         return true;
 
-    auto sourceImageRect = renderer->strokeBoundingBox();
+    auto sourceImageRect = visualContentBoundingBox(renderer);
     if (sourceImageRect.isEmpty())
         return true;
 
