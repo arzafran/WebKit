@@ -82,11 +82,7 @@ void GlyphPainter::drawGlyphBuffer(GraphicsContext& context, const FontCascade& 
 
 static float offsetToMiddleOfGlyph(const Font& fontData, Glyph glyph)
 {
-    if (fontData.platformData().orientation() == FontOrientation::Horizontal) {
-        FloatRect bounds = fontData.boundsForGlyph(glyph);
-        return bounds.x() + bounds.width() / 2;
-    }
-    // FIXME: Use glyph bounds once they make sense for vertical fonts.
+    // Center emphasis marks within each glyph's advance box, matching CSS ruby alignment.
     return fontData.widthForGlyph(glyph) / 2;
 }
 

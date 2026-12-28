@@ -791,12 +791,11 @@ void TextBoxPainter::paintForeground(const StyledMarkedText& markedText)
     auto& emphasisMark = emphasisExistsAndIsAbove ? m_style->textEmphasisStyle().markString() : nullAtom();
     if (!emphasisMark.isEmpty()) {
         emphasisMarkOffset = *emphasisExistsAndIsAbove ? -font.metricsOfPrimaryFont().ascent() - font.emphasisMarkDescent(emphasisMark) : font.metricsOfPrimaryFont().descent() + font.emphasisMarkAscent(emphasisMark);
-        if (writingMode().isHorizontal()) {
-            // Round the exact position of the marks, like the text origin.
-            auto deviceScaleFactor = m_renderer->documentState().deviceScaleFactor;
-            auto baseline = m_paintRect.y() + m_style->metricsOfPrimaryFont().ascent();
-            emphasisMarkOffset = roundToDevicePixel(LayoutUnit { baseline + emphasisMarkOffset }, deviceScaleFactor) - roundToDevicePixel(LayoutUnit { baseline }, deviceScaleFactor);
-        }
+        // Round the exact position of the marks, like the text origin.
+        auto deviceScaleFactor = m_renderer->documentState().deviceScaleFactor;
+        auto ascent = m_style->metricsOfPrimaryFont().ascent();
+        auto baseline = writingMode().isHorizontal() ? m_paintRect.y() + ascent : ascent;
+        emphasisMarkOffset = roundToDevicePixel(LayoutUnit { baseline + emphasisMarkOffset }, deviceScaleFactor) - roundToDevicePixel(LayoutUnit { baseline }, deviceScaleFactor);
     }
 
     TextPainter textPainter {
