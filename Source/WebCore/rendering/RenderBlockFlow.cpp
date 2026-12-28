@@ -350,6 +350,36 @@ void RenderBlockFlow::adjustIntrinsicLogicalWidthsForColumns(LayoutUnit& minLogi
     }
 }
 
+std::pair<LayoutUnit, LayoutUnit> RenderBlockFlow::computeMultiColumnIntrinsicLogicalWidths() const
+{
+    // Only the content of the columns takes part in the column calculation. A spanner is as wide as the multicol container.
+    CheckedRef multiColumnFlow = *this->multiColumnFlow();
+    auto [minLogicalWidth, maxLogicalWidth] = computeChildIntrinsicLogicalWidths(multiColumnFlow);
+    adjustIntrinsicLogicalWidthsForColumns(minLogicalWidth, maxLogicalWidth);
+
+    auto [legendMinLogicalWidth, legendMaxLogicalWidth] = computeIntrinsicLogicalWidthsForFieldsetLegend();
+    minLogicalWidth = std::max(minLogicalWidth, legendMinLogicalWidth);
+    maxLogicalWidth = std::max(maxLogicalWidth, legendMaxLogicalWidth);
+
+    for (CheckedRef child : childrenOfType<RenderBox>(*this)) {
+        if (!multiColumnFlow->findColumnSpannerPlaceholder(child))
+            continue;
+        auto [marginStart, marginEnd] = intrinsicLogicalMarginStartAndEnd(child);
+        auto margin = marginStart + marginEnd;
+        CheckedRef spanner = const_cast<RenderBox&>(child.get());
+        if (writingMode().isOrthogonal(spanner->writingMode())) {
+            auto contribution = spanner->computeIntrinsicLogicalHeight() + margin;
+            minLogicalWidth = std::max(minLogicalWidth, contribution);
+            maxLogicalWidth = std::max(maxLogicalWidth, contribution);
+            continue;
+        }
+        auto [spannerMinLogicalWidth, spannerMaxLogicalWidth] = computeChildIntrinsicLogicalWidths(spanner);
+        minLogicalWidth = std::max(minLogicalWidth, spannerMinLogicalWidth + margin);
+        maxLogicalWidth = std::max(maxLogicalWidth, spannerMaxLogicalWidth + margin);
+    }
+    return { minLogicalWidth, maxLogicalWidth };
+}
+
 std::pair<LayoutUnit, LayoutUnit> RenderBlockFlow::computeIntrinsicLogicalWidthContributions()
 {
     if (CheckedPtr lineLayout = inlineLayout())
@@ -369,6 +399,9 @@ std::pair<LayoutUnit, LayoutUnit> RenderBlockFlow::computeIntrinsicLogicalWidths
             maxLogicalWidth = width.value();
             needAdjustIntrinsicLogicalWidthsForColumns = false;
         }
+    } else if (multiColumnFlow()) {
+        std::tie(minLogicalWidth, maxLogicalWidth) = computeMultiColumnIntrinsicLogicalWidths();
+        needAdjustIntrinsicLogicalWidthsForColumns = false;
     } else if (childrenInline())
         std::tie(minLogicalWidth, maxLogicalWidth) = computeInlineIntrinsicLogicalWidths();
     else
