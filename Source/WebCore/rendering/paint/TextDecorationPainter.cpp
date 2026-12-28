@@ -37,6 +37,7 @@
 #include "StyleComputedStyle+GettersInlines.h"
 #include "StyleTextDecorationInset.h"
 #include "StyleTextDecorationLine.h"
+#include "StyleTextShadow.h"
 #include "TextBoxPainter.h"
 #include "TextRun.h"
 
@@ -196,9 +197,68 @@ TextDecorationPainter::TextDecorationPainter(GraphicsContext& context, const Fon
 }
 
 // Paint text-shadow, underline, overline
-void TextDecorationPainter::paintBackgroundDecorations(const Style::ComputedStyle& style, const TextRun& textRun, const BackgroundDecorationGeometry& decorationGeometry, Style::TextDecorationLine decorationType, const Styles& decorationStyle, float deviceScaleFactor)
+template<typename DrawFunction>
+void TextDecorationPainter::paintWithShadow(const Style::ComputedStyle& style, const FloatRect& clipBounds, bool areLinesOpaque, const Style::TextShadow* shadowOnly, bool suppressShadows, DrawFunction&& draw)
 {
-    auto paintDecoration = [&](auto decoration, auto underlineStyle, auto& color, auto& rect) {
+    if (suppressShadows || (!shadowOnly && m_shadow.isNone())) {
+        draw(FloatSize { }, false);
+        return;
+    }
+
+    auto paintSingleShadow = [&](const Style::TextShadow& shadow) {
+        if (areLinesOpaque && Style::isZero(shadow.location) && Style::isZero(shadow.blur))
+            return;
+
+        const auto& zoomFactor = style.usedZoomForLength();
+        auto shadowOffset = TextBoxPainter::rotateShadowOffset(shadow.location, m_writingMode, zoomFactor);
+        auto shadowRadius = shadow.blur.resolveZoom(zoomFactor);
+
+        auto shadowRect = clipBounds;
+        shadowRect.inflate(Style::paintingExtent(shadow, zoomFactor));
+        shadowRect.move(shadowOffset);
+
+        auto extraOffset = FloatSize { 0.f, ceilToDevicePixel(std::max(shadowRect.maxY() - clipBounds.y(), 2 * shadowRect.height() + std::max(0.f, shadowOffset.height()) + shadowRadius) + 2, m_context.scaleFactor().height()) };
+
+        Style::ColorResolver colorResolver { style };
+        auto shadowColor = colorResolver.colorResolvingCurrentColor(shadow.color);
+        m_shadowColorFilter.transformColor(shadowColor);
+
+        GraphicsContextStateSaver stateSaver(m_context);
+        m_context.clip(shadowRect);
+        m_context.setDropShadow({ shadowOffset - extraOffset, shadowRadius, shadowColor, ShadowRadiusMode::Default });
+        draw(extraOffset, true);
+    };
+
+    if (shadowOnly) {
+        paintSingleShadow(*shadowOnly);
+        return;
+    }
+
+    for (const auto& shadow : m_shadow)
+        paintSingleShadow(shadow);
+    draw(FloatSize { }, false);
+}
+
+static FloatRect decorationClipBounds(const FloatRect& rect, TextDecorationStyle style, const WavyStrokeParameters& wavyParameters, float thickness)
+{
+    auto bounds = rect;
+    if (style == TextDecorationStyle::Wavy)
+        bounds.inflate(wavyParameters.controlPointDistance + thickness);
+    else if (style == TextDecorationStyle::Double)
+        bounds.shiftMaxYEdgeTo(bounds.maxY() + 2 * thickness);
+    return bounds;
+}
+
+static Color decorationColorForPass(const Color& color, bool drawingShadowOnly)
+{
+    if (drawingShadowOnly && color.isValid() && !color.isOpaque())
+        return Color::black;
+    return color;
+}
+
+void TextDecorationPainter::paintBackgroundDecorations(const Style::ComputedStyle& style, const TextRun& textRun, const BackgroundDecorationGeometry& decorationGeometry, Style::TextDecorationLine decorationType, const Styles& decorationStyle, float deviceScaleFactor, const Style::TextShadow* shadowOnly, bool suppressShadows)
+{
+    auto paintDecoration = [&](auto decoration, auto underlineStyle, auto& color, auto& rect, const FloatPoint& textOrigin) {
         m_context.setStrokeColor(color);
 
         auto strokeStyle = textDecorationStyleToStrokeStyle(underlineStyle);
@@ -211,14 +271,14 @@ void TextDecorationPainter::paintBackgroundDecorations(const Style::ComputedStyl
                 || style.textDecorationSkipInk() == TextDecorationSkipInk::All)) {
                 if (!m_context.paintingDisabled()) {
                     auto underlineBoundingBox = m_context.computeUnderlineBoundsForText(paintRect, m_isPrinting);
-                    auto intersections = GlyphInkIntersections::segments(m_font, textRun, decorationGeometry.textOrigin, underlineBoundingBox, style.textDecorationSkipInk());
+                    auto intersections = GlyphInkIntersections::segments(m_font, textRun, textOrigin, underlineBoundingBox, style.textDecorationSkipInk());
                     if (!intersections.isEmpty()) {
                         auto dilationAmount = std::min(underlineBoundingBox.height(), style.metricsOfPrimaryFont().height() / 10);
                         auto boundaries = differenceWithDilation({ 0, paintRect.width() }, WTF::move(intersections), dilationAmount);
                         // We don't use underlineBoundingBox here because drawLinesForText() will run computeUnderlineBoundsForText() internally.
                         m_context.drawLinesForText(paintRect.location(), paintRect.height(), boundaries.span(), m_isPrinting, underlineStyle == TextDecorationStyle::Double, strokeStyle);
                     } else
-                    m_context.drawLineForText(paintRect, m_isPrinting, underlineStyle == TextDecorationStyle::Double, strokeStyle);
+                        m_context.drawLineForText(paintRect, m_isPrinting, underlineStyle == TextDecorationStyle::Double, strokeStyle);
                 }
             } else {
                 // FIXME: Need to support text-decoration-skip: none.
@@ -228,84 +288,60 @@ void TextDecorationPainter::paintBackgroundDecorations(const Style::ComputedStyl
             ASSERT_NOT_REACHED();
     };
 
-    auto areLinesOpaque = !m_isPrinting && (!decorationType.hasUnderline() || decorationStyle.underline.color.isOpaque())
-        && (!decorationType.hasOverline() || decorationStyle.overline.color.isOpaque())
-        && (!decorationType.hasLineThrough() || decorationStyle.linethrough.color.isOpaque());
-
-    float extraOffset = 0.f;
-    auto boxOrigin = decorationGeometry.boxOrigin;
-    bool clipping = m_shadow.size() > 1 && !areLinesOpaque;
-    if (clipping) {
-        auto clipRect = FloatRect { boxOrigin, FloatSize { decorationGeometry.width, decorationGeometry.clippingOffset } };
-        const auto& zoomFactor = style.usedZoomForLength();
-        for (const auto& shadow : m_shadow) {
-            auto shadowExtent = Style::paintingExtent(shadow, zoomFactor);
-            auto shadowRect = clipRect;
-            shadowRect.inflate(shadowExtent);
-            auto shadowOffset = TextBoxPainter::rotateShadowOffset(shadow.location, m_writingMode, zoomFactor);
-            shadowRect.move(shadowOffset);
-            clipRect.unite(shadowRect);
-            extraOffset = std::max(extraOffset, std::max(0.f, shadowOffset.height()) + shadowExtent);
-        }
-        m_context.save();
-        m_context.clip(clipRect);
-        extraOffset += decorationGeometry.clippingOffset;
-        boxOrigin.move(0.f, extraOffset);
-    }
-
     // These decorations should match the visual overflows computed in visualOverflowForDecorations().
-    auto underlineRect = FloatRect { boxOrigin, FloatSize { decorationGeometry.width, decorationGeometry.textDecorationThickness } };
+    auto underlineRect = FloatRect { decorationGeometry.boxOrigin, FloatSize { decorationGeometry.width, decorationGeometry.textDecorationThickness } };
     auto overlineRect = underlineRect;
     if (decorationType.hasUnderline())
         underlineRect.move(0.f, decorationGeometry.underlineOffset);
     if (decorationType.hasOverline())
         overlineRect.move(0.f, decorationGeometry.overlineOffset);
 
-    auto draw = [&](const Style::TextShadow* shadow) {
-        if (decorationType.hasUnderline() && !underlineRect.isEmpty())
-            paintDecoration(Style::TextDecorationLine::Flag::Underline, decorationStyle.underline.decorationStyle, decorationStyle.underline.color, underlineRect);
-        if (decorationType.hasOverline() && !overlineRect.isEmpty())
-            paintDecoration(Style::TextDecorationLine::Flag::Overline, decorationStyle.overline.decorationStyle, decorationStyle.overline.color, overlineRect);
-        // We only want to paint the shadow, hence the transparent color, not the actual line-through,
-        // which will be painted in paintForegroundDecorations().
-        if (shadow && decorationType.hasLineThrough()) {
-            auto paintOrigin = roundPointToDevicePixels(LayoutPoint { boxOrigin }, deviceScaleFactor, textRun.ltr());
-            paintLineThrough({ paintOrigin, decorationGeometry.width, decorationGeometry.textDecorationThickness, decorationGeometry.linethroughCenter, decorationGeometry.wavyStrokeParameters, decorationGeometry.wavyPhaseOriginX }, Color::transparentBlack, decorationStyle);
+    FloatRect clipBounds;
+    if (decorationType.hasUnderline() && !underlineRect.isEmpty())
+        clipBounds.unite(decorationClipBounds(underlineRect, decorationStyle.underline.decorationStyle, decorationGeometry.wavyStrokeParameters, decorationGeometry.textDecorationThickness));
+    if (decorationType.hasOverline() && !overlineRect.isEmpty())
+        clipBounds.unite(decorationClipBounds(overlineRect, decorationStyle.overline.decorationStyle, decorationGeometry.wavyStrokeParameters, decorationGeometry.textDecorationThickness));
+    if (clipBounds.isEmpty())
+        return;
+    clipBounds.inflate(2.f);
+
+    bool areLinesOpaque = !m_isPrinting && (!decorationType.hasUnderline() || decorationStyle.underline.color.isOpaque())
+        && (!decorationType.hasOverline() || decorationStyle.overline.color.isOpaque());
+
+    paintWithShadow(style, clipBounds, areLinesOpaque, shadowOnly, suppressShadows, [&](FloatSize extraOffset, bool drawingShadowOnly) {
+        auto adjustedTextOrigin = decorationGeometry.textOrigin + extraOffset;
+        if (decorationType.hasUnderline() && !underlineRect.isEmpty()) {
+            auto rect = underlineRect;
+            rect.move(extraOffset);
+            auto color = decorationColorForPass(decorationStyle.underline.color, drawingShadowOnly);
+            paintDecoration(Style::TextDecorationLine::Flag::Underline, decorationStyle.underline.decorationStyle, color, rect, adjustedTextOrigin);
         }
-    };
-
-    if (m_shadow.isNone())
-        draw(nullptr);
-    else {
-        const auto& zoomFactor = style.usedZoomForLength();
-        for (const auto& shadow : m_shadow) {
-            if (&shadow == &m_shadow.last()) {
-                // The last set of lines paints normally inside the clip.
-                boxOrigin.move(0, -extraOffset);
-                extraOffset = 0;
-            }
-            Style::ColorResolver colorResolver { style };
-            auto shadowColor = colorResolver.colorResolvingCurrentColor(shadow.color);
-
-            m_shadowColorFilter.transformColor(shadowColor);
-
-            auto shadowOffset = TextBoxPainter::rotateShadowOffset(shadow.location, m_writingMode, zoomFactor);
-            shadowOffset.expand(0, -extraOffset);
-            m_context.setDropShadow({ shadowOffset, shadow.blur.resolveZoom(zoomFactor), shadowColor, ShadowRadiusMode::Default });
-
-            draw(&shadow);
+        if (decorationType.hasOverline() && !overlineRect.isEmpty()) {
+            auto rect = overlineRect;
+            rect.move(extraOffset);
+            auto color = decorationColorForPass(decorationStyle.overline.color, drawingShadowOnly);
+            paintDecoration(Style::TextDecorationLine::Flag::Overline, decorationStyle.overline.decorationStyle, color, rect, adjustedTextOrigin);
         }
-    }
-
-    if (clipping)
-        m_context.restore();
-    else if (!m_shadow.isNone())
-        m_context.clearDropShadow();
+    });
 }
 
-void TextDecorationPainter::paintForegroundDecorations(const ForegroundDecorationGeometry& foregroundDecorationGeometry, const Styles& decorationStyle)
+void TextDecorationPainter::paintForegroundDecorations(const Style::ComputedStyle& style, const ForegroundDecorationGeometry& foregroundDecorationGeometry, const Styles& decorationStyle, const Style::TextShadow* shadowOnly, bool suppressShadows)
 {
-    paintLineThrough(foregroundDecorationGeometry, decorationStyle.linethrough.color, decorationStyle);
+    auto linethroughRect = FloatRect { foregroundDecorationGeometry.boxOrigin, FloatSize { foregroundDecorationGeometry.textBoxWidth, foregroundDecorationGeometry.textDecorationThickness } };
+    linethroughRect.move(0.f, foregroundDecorationGeometry.linethroughCenter);
+    if (linethroughRect.isEmpty())
+        return;
+
+    auto clipBounds = decorationClipBounds(linethroughRect, decorationStyle.linethrough.decorationStyle, foregroundDecorationGeometry.wavyStrokeParameters, foregroundDecorationGeometry.textDecorationThickness);
+    clipBounds.inflate(2.f);
+
+    bool isOpaque = !m_isPrinting && decorationStyle.linethrough.color.isOpaque();
+    paintWithShadow(style, clipBounds, isOpaque, shadowOnly, suppressShadows, [&](FloatSize extraOffset, bool drawingShadowOnly) {
+        auto adjustedGeometry = foregroundDecorationGeometry;
+        adjustedGeometry.boxOrigin.move(extraOffset);
+        auto paintColor = decorationColorForPass(decorationStyle.linethrough.color, drawingShadowOnly);
+        paintLineThrough(adjustedGeometry, paintColor, decorationStyle);
+    });
 }
 
 void TextDecorationPainter::paintLineThrough(const ForegroundDecorationGeometry& foregroundDecorationGeometry, const Color& color, const Styles& decorationStyle)

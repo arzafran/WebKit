@@ -63,7 +63,7 @@ class TextPainter {
 public:
     TextPainter(GraphicsContext&, const FontCascade&, const Style::ComputedStyle&, const TextStyle&, const Style::TextShadows&, const Style::AppleColorFilter&, const AtomString& emphasisMark, float emphasisMarkOffset, bool isCombinedText);
 
-    void paintRange(const TextRun&, const FloatRect& boxRect, const FloatPoint& textOrigin, unsigned start, unsigned end);
+    void paintRange(const TextRun&, const FloatRect& boxRect, const FloatPoint& textOrigin, unsigned start, unsigned end, const Style::TextShadow* shadowOnly = nullptr, bool suppressShadows = false);
 
     void setGlyphDisplayListIfNeeded(const InlineDisplay::Box&, const PaintInfo&, const Style::ComputedStyle&, const TextRun&);
 
@@ -76,9 +76,9 @@ private:
     void paintTextOrEmphasisMarks(const FontCascade&, const TextRun&, const AtomString& emphasisMark, float emphasisMarkOffset,
         const FloatPoint& textOrigin, unsigned startOffset, unsigned endOffset);
     void paintTextWithShadows(const Style::TextShadows*, const Style::AppleColorFilter&, const FontCascade&, const TextRun&, const FloatRect& boxRect, const FloatPoint& textOrigin,
-        unsigned startOffset, unsigned endOffset, const AtomString& emphasisMark, float emphasisMarkOffset, bool stroked);
+        unsigned startOffset, unsigned endOffset, const AtomString& emphasisMark, float emphasisMarkOffset, bool stroked, const Style::TextShadow* shadowOnly);
     void paintTextAndEmphasisMarksIfNeeded(const TextRun&, const FloatRect& boxRect, const FloatPoint& textOrigin, unsigned startOffset, unsigned endOffset,
-        const TextStyle&, const Style::TextShadows&, const Style::AppleColorFilter&);
+        const TextStyle&, const Style::TextShadows*, const Style::AppleColorFilter&, const Style::TextShadow* shadowOnly);
 
     GraphicsContext& m_context;
     const FontCascade& m_font;

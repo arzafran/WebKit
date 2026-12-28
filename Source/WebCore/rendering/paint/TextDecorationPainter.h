@@ -40,6 +40,7 @@ class TextRun;
 
 namespace Style {
 class ComputedStyle;
+struct TextShadow;
 }
 
 namespace Paint {
@@ -79,11 +80,10 @@ public:
         float underlineOffset { 0.f };
         float overlineOffset { 0.f };
         float linethroughCenter { 0.f };
-        float clippingOffset { 0.f };
         WavyStrokeParameters wavyStrokeParameters;
         float wavyPhaseOriginX { 0.f };
     };
-    void paintBackgroundDecorations(const Style::ComputedStyle&, const TextRun&, const BackgroundDecorationGeometry&, Style::TextDecorationLine, const Styles&, float deviceScaleFactor);
+    void paintBackgroundDecorations(const Style::ComputedStyle&, const TextRun&, const BackgroundDecorationGeometry&, Style::TextDecorationLine, const Styles&, float deviceScaleFactor, const Style::TextShadow* shadowOnly = nullptr, bool suppressShadows = false);
 
     struct ForegroundDecorationGeometry {
         FloatPoint boxOrigin;
@@ -93,13 +93,15 @@ public:
         WavyStrokeParameters wavyStrokeParameters;
         float wavyPhaseOriginX { 0.f };
     };
-    void paintForegroundDecorations(const ForegroundDecorationGeometry&, const Styles&);
+    void paintForegroundDecorations(const Style::ComputedStyle&, const ForegroundDecorationGeometry&, const Styles&, const Style::TextShadow* shadowOnly = nullptr, bool suppressShadows = false);
 
     static Color decorationColor(const Style::ComputedStyle&, OptionSet<PaintBehavior> paintBehavior = { });
     static Styles stylesForRenderer(const RenderObject&, Style::TextDecorationLine requestedDecorations, bool firstLineStyle = false, OptionSet<PaintBehavior> paintBehavior = { }, std::optional<PseudoElementType> = { });
     NODELETE static Style::TextDecorationLine textDecorationsInEffectForStyle(const TextDecorationPainter::Styles&);
 
 private:
+    template<typename DrawFunction>
+    void paintWithShadow(const Style::ComputedStyle&, const FloatRect& clipBounds, bool areLinesOpaque, const Style::TextShadow* shadowOnly, bool suppressShadows, DrawFunction&&);
     void paintLineThrough(const ForegroundDecorationGeometry&, const Color&, const Styles&);
 
     GraphicsContext& m_context;

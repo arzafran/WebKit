@@ -335,7 +335,7 @@ MarkedText TextBoxPainter::createMarkedTextFromSelectionInBox()
     return { };
 }
 
-void TextBoxPainter::paintCompositionForeground(const StyledMarkedText& markedText)
+void TextBoxPainter::paintCompositionForeground(const StyledMarkedText& markedText, const Style::TextShadow* shadowOnly, bool suppressShadows)
 {
     auto hasCompositionCustomHighlights = [&] {
         if (!m_containsComposition)
@@ -346,7 +346,7 @@ void TextBoxPainter::paintCompositionForeground(const StyledMarkedText& markedTe
     };
 
     if (!hasCompositionCustomHighlights()) {
-        paintForeground(markedText);
+        paintForeground(markedText, shadowOnly, suppressShadows);
         return;
     }
 
@@ -381,7 +381,7 @@ void TextBoxPainter::paintCompositionForeground(const StyledMarkedText& markedTe
         if (highlight.foregroundColor)
             style.textStyles.fillColor = *highlight.foregroundColor;
 
-        paintForeground({ MarkedText { clampedStart, clampedEnd, MarkedText::Type::Unmarked }, style });
+        paintForeground({ MarkedText { clampedStart, clampedEnd, MarkedText::Type::Unmarked }, style }, shadowOnly, suppressShadows);
 
         if (highlight.endOffset > textBox().end())
             break;
@@ -531,9 +531,21 @@ void TextBoxPainter::paintForegroundAndDecorations()
                 }
                 auto decorationPaintRect = writingMode().isHorizontal() ? FloatRect { snappedPaintRect.x(), m_paintRect.y(), snappedPaintRect.width(), snappedPaintRect.height() } : snappedPaintRect;
                 auto decorationPainter = createDecorationPainter(markedText, textDecorationSelectionClipOutRect);
-                paintBackgroundDecorations(decorationPainter, markedText, decorationPaintRect);
-                paintCompositionForeground(markedText);
-                paintForegroundDecorations(decorationPainter, markedText, decorationPaintRect);
+                if (markedText.style.textShadow.isNone()) {
+                    paintBackgroundDecorations(decorationPainter, markedText, decorationPaintRect);
+                    paintCompositionForeground(markedText);
+                    paintForegroundDecorations(decorationPainter, markedText, decorationPaintRect);
+                } else {
+                    // Paint all shadow layers before real decorations and text so shadows never overpaint underlines or overlines.
+                    for (auto& shadow : markedText.style.textShadow) {
+                        paintBackgroundDecorations(decorationPainter, markedText, decorationPaintRect, &shadow);
+                        paintCompositionForeground(markedText, &shadow);
+                        paintForegroundDecorations(decorationPainter, markedText, decorationPaintRect, &shadow);
+                    }
+                    paintBackgroundDecorations(decorationPainter, markedText, decorationPaintRect, nullptr, true);
+                    paintCompositionForeground(markedText, nullptr, true);
+                    paintForegroundDecorations(decorationPainter, markedText, decorationPaintRect, nullptr, true);
+                }
             }
         }
     } else {
@@ -778,7 +790,7 @@ void TextBoxPainter::paintSynthesizedGlyph()
         ASSERT_NOT_REACHED();
 }
 
-void TextBoxPainter::paintForeground(const StyledMarkedText& markedText)
+void TextBoxPainter::paintForeground(const StyledMarkedText& markedText, const Style::TextShadow* shadowOnly, bool suppressShadows)
 {
     if (markedText.startOffset >= markedText.endOffset)
         return;
@@ -816,7 +828,7 @@ void TextBoxPainter::paintForeground(const StyledMarkedText& markedText)
         context.setAlpha(markedText.style.alpha);
     updateGraphicsContext(context, markedText.style.textStyles);
 
-    if (isInsideShapedContent() && paintForegroundForShapeRange(textPainter))
+    if (isInsideShapedContent() && paintForegroundForShapeRange(textPainter, shadowOnly, suppressShadows))
         return;
 
     // Backgrounds paint before all text, so clip a stroked partial segment to its forward edge to keep its stroke overflow off a following highlight's background (adjacent inline boxes composite this way); the slack leaves the other edges effectively unclipped.
@@ -843,10 +855,10 @@ void TextBoxPainter::paintForeground(const StyledMarkedText& markedText)
 
     textPainter.setGlyphDisplayListIfNeeded(textBox().displayBox(), m_paintInfo, m_style, m_visibleContent.textRun);
     // TextPainter wants the box rectangle and text origin of the entire line box.
-    textPainter.paintRange(m_visibleContent.textRun, m_paintRect, textOriginFromPaintRect(m_paintRect), markedText.startOffset, markedText.endOffset);
+    textPainter.paintRange(m_visibleContent.textRun, m_paintRect, textOriginFromPaintRect(m_paintRect), markedText.startOffset, markedText.endOffset, shadowOnly, suppressShadows);
 }
 
-bool TextBoxPainter::paintForegroundForShapeRange(TextPainter& textPainter)
+bool TextBoxPainter::paintForegroundForShapeRange(TextPainter& textPainter, const Style::TextShadow* shadowOnly, bool suppressShadows)
 {
     ASSERT(m_renderer->pageSettings().textShapingAcrossInlineBoxes);
     ASSERT(m_textBox.direction() == TextDirection::RTL);
@@ -878,7 +890,7 @@ bool TextBoxPainter::paintForegroundForShapeRange(TextPainter& textPainter)
 
     auto run = Layout::TextUtil::textRunForShapingAcrossInlineBoxes(shapedContent.text, m_style);
 
-    textPainter.paintRange(run, paintRect, textOriginFromPaintRect(paintRect), 0, shapedContent.text.length());
+    textPainter.paintRange(run, paintRect, textOriginFromPaintRect(paintRect), 0, shapedContent.text.length(), shadowOnly, suppressShadows);
     return true;
 }
 
@@ -1177,7 +1189,7 @@ float TextBoxPainter::decoratingBoxWavyPhaseOriginX(const DecoratingBox& decorat
     return roundToDevicePixel(LayoutUnit { originX }, m_renderer->documentState().deviceScaleFactor, !m_visibleContent.textRun.ltr());
 }
 
-void TextBoxPainter::paintBackgroundDecorations(TextDecorationPainter& decorationPainter, const StyledMarkedText& markedText, const FloatRect& textBoxPaintRect)
+void TextBoxPainter::paintBackgroundDecorations(TextDecorationPainter& decorationPainter, const StyledMarkedText& markedText, const FloatRect& textBoxPaintRect, const Style::TextShadow* shadowOnly, bool suppressShadows)
 {
     if (m_isCombinedText)
         m_paintInfo.context().concatCTM(rotation(m_paintRect, RotationDirection::Clockwise));
@@ -1222,13 +1234,12 @@ void TextBoxPainter::paintBackgroundDecorations(TextDecorationPainter& decoratio
                 underlineOffset(),
                 overlineOffset(),
                 computedLinethroughCenter(decoratingBox.style.get(), textDecorationThickness),
-                decoratingBox.style->metricsOfPrimaryFont().ascent() + 2.f,
                 wavyStrokeParameters(decoratingBox.style->usedFontSize()),
                 decoratingBoxWavyPhaseOriginX(decoratingBox)
             };
         };
 
-        decorationPainter.paintBackgroundDecorations(m_style, textRun, computedBackgroundDecorationGeometry(), computedTextDecorationType, decoratingBox.textDecorationStyles, m_renderer->documentState().deviceScaleFactor);
+        decorationPainter.paintBackgroundDecorations(m_style, textRun, computedBackgroundDecorationGeometry(), computedTextDecorationType, decoratingBox.textDecorationStyles, m_renderer->documentState().deviceScaleFactor, shadowOnly, suppressShadows);
     }
 
     if (m_isCombinedText)
@@ -1289,7 +1300,7 @@ void TextBoxPainter::collectDecoratingBoxesForForegroundPainting(DecoratingBoxLi
     }
 }
 
-void TextBoxPainter::paintForegroundDecorations(TextDecorationPainter& decorationPainter, const StyledMarkedText& markedText, const FloatRect& textBoxPaintRect)
+void TextBoxPainter::paintForegroundDecorations(TextDecorationPainter& decorationPainter, const StyledMarkedText& markedText, const FloatRect& textBoxPaintRect, const Style::TextShadow* shadowOnly, bool suppressShadows)
 {
     auto textBox = makeIterator();
     auto decoratingBoxList = DecoratingBoxList { };
@@ -1306,12 +1317,12 @@ void TextBoxPainter::paintForegroundDecorations(TextDecorationPainter& decoratio
         auto textDecorationThickness = resolveTextDecorationThicknessForPaintingBox(decoratingBox.textDecorationStyles.linethrough.thickness, decoratingBox.style.get(), deviceScaleFactor);
         auto linethroughCenter = computedLinethroughCenter(decoratingBox.style.get(), textDecorationThickness);
         auto [insetBoxOrigin, insetWidth] = insetAdjustedDecorationLocationAndWidth(decoratingBox, markedText);
-        decorationPainter.paintForegroundDecorations({ insetBoxOrigin
+        decorationPainter.paintForegroundDecorations(m_style, { insetBoxOrigin
             , insetWidth
             , textDecorationThickness
             , linethroughCenter
             , wavyStrokeParameters(decoratingBox.style->usedFontSize())
-            , decoratingBoxWavyPhaseOriginX(decoratingBox) }, decoratingBox.textDecorationStyles);
+            , decoratingBoxWavyPhaseOriginX(decoratingBox) }, decoratingBox.textDecorationStyles, shadowOnly, suppressShadows);
     }
 
     if (m_isCombinedText)

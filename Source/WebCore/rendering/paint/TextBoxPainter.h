@@ -71,16 +71,16 @@ protected:
 
     void paintForegroundAndDecorations();
     void paintCompositionUnderlines();
-    void paintCompositionForeground(const StyledMarkedText&);
+    void paintCompositionForeground(const StyledMarkedText&, const Style::TextShadow* shadowOnly = nullptr, bool suppressShadows = false);
     void paintPlatformDocumentMarkers();
 
-    void paintForeground(const StyledMarkedText&);
+    void paintForeground(const StyledMarkedText&, const Style::TextShadow* shadowOnly = nullptr, bool suppressShadows = false);
     NODELETE bool hasSynthesizedGlyph() const;
     void paintSynthesizedGlyph();
-    bool paintForegroundForShapeRange(TextPainter&);
+    bool paintForegroundForShapeRange(TextPainter&, const Style::TextShadow*, bool suppressShadows);
     TextDecorationPainter createDecorationPainter(const StyledMarkedText&, const FloatRect&);
-    void paintBackgroundDecorations(TextDecorationPainter&, const StyledMarkedText&, const FloatRect&);
-    void paintForegroundDecorations(TextDecorationPainter&, const StyledMarkedText&, const FloatRect&);
+    void paintBackgroundDecorations(TextDecorationPainter&, const StyledMarkedText&, const FloatRect&, const Style::TextShadow* shadowOnly = nullptr, bool suppressShadows = false);
+    void paintForegroundDecorations(TextDecorationPainter&, const StyledMarkedText&, const FloatRect&, const Style::TextShadow* shadowOnly = nullptr, bool suppressShadows = false);
     void paintCompositionUnderline(const CompositionUnderline&, const CornerRadii&, bool hasLiveConversion);
     void fillCompositionUnderline(float start, float width, const CompositionUnderline&, const CornerRadii&, bool hasLiveConversion) const;
     void paintPlatformDocumentMarker(const MarkedText&);

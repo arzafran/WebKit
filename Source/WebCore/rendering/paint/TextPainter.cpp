@@ -157,40 +157,51 @@ void TextPainter::paintTextOrEmphasisMarks(const FontCascade& font, const TextRu
     }
 }
 
-void TextPainter::paintTextWithShadows(const Style::TextShadows* shadows, const Style::AppleColorFilter& colorFilter, const FontCascade& font, const TextRun& textRun, const FloatRect& boxRect, const FloatPoint& textOrigin, unsigned startOffset, unsigned endOffset, const AtomString& emphasisMark, float emphasisMarkOffset, bool stroked)
+void TextPainter::paintTextWithShadows(const Style::TextShadows* shadows, const Style::AppleColorFilter& colorFilter, const FontCascade& font, const TextRun& textRun, const FloatRect& boxRect, const FloatPoint& textOrigin, unsigned startOffset, unsigned endOffset, const AtomString& emphasisMark, float emphasisMarkOffset, bool stroked, const Style::TextShadow* shadowOnly)
 {
+    bool onlyDrawsShadow = shadowOnly != nullptr;
     if (!shadows || shadows->isNone()) {
-        paintTextOrEmphasisMarks(font, textRun, emphasisMark, emphasisMarkOffset, textOrigin, startOffset, endOffset);
+        if (!onlyDrawsShadow)
+            paintTextOrEmphasisMarks(font, textRun, emphasisMark, emphasisMarkOffset, textOrigin, startOffset, endOffset);
         return;
     }
 
     Color fillColor = m_context.fillColor();
     bool opaque = fillColor.isOpaque();
-    bool lastShadowIterationShouldDrawText = !stroked && opaque;
+    bool lastShadowIterationShouldDrawText = !onlyDrawsShadow && !stroked && opaque;
     if (!opaque)
         m_context.setFillColor(Color::black);
-    for (const auto& shadow : *shadows) {
-        ShadowApplier shadowApplier(m_renderStyle, m_context, &shadow, colorFilter, boxRect, &shadow == &shadows->last(), lastShadowIterationShouldDrawText, opaque, m_isCombinedText);
+
+    auto paintShadow = [&](const Style::TextShadow& shadow, bool isLastShadowIteration) {
+        ShadowApplier shadowApplier(m_renderStyle, m_context, &shadow, colorFilter, boxRect, isLastShadowIteration, lastShadowIterationShouldDrawText, opaque, m_isCombinedText);
         if (!shadowApplier.nothingToDraw())
             paintTextOrEmphasisMarks(font, textRun, emphasisMark, emphasisMarkOffset, textOrigin + shadowApplier.extraOffset(), startOffset, endOffset);
+    };
+
+    if (shadowOnly)
+        paintShadow(*shadowOnly, false);
+    else {
+        for (const auto& shadow : *shadows)
+            paintShadow(shadow, &shadow == &shadows->last());
     }
 
     if (!lastShadowIterationShouldDrawText) {
         if (!opaque)
             m_context.setFillColor(fillColor);
-        paintTextOrEmphasisMarks(font, textRun, emphasisMark, emphasisMarkOffset, textOrigin, startOffset, endOffset);
+        if (!onlyDrawsShadow)
+            paintTextOrEmphasisMarks(font, textRun, emphasisMark, emphasisMarkOffset, textOrigin, startOffset, endOffset);
     }
 }
 
 void TextPainter::paintTextAndEmphasisMarksIfNeeded(const TextRun& textRun, const FloatRect& boxRect, const FloatPoint& textOrigin, unsigned startOffset, unsigned endOffset,
-    const TextStyle& paintStyle, const Style::TextShadows& shadow, const Style::AppleColorFilter& shadowColorFilter)
+    const TextStyle& paintStyle, const Style::TextShadows* shadow, const Style::AppleColorFilter& shadowColorFilter, const Style::TextShadow* shadowOnly)
 {
     if (paintStyle.paintOrder.isNormal()) {
         // FIXME: Truncate right-to-left text correctly.
-        paintTextWithShadows(&shadow, shadowColorFilter, m_font, textRun, boxRect, textOrigin, startOffset, endOffset, nullAtom(), 0, paintStyle.strokeWidth > 0);
+        paintTextWithShadows(shadow, shadowColorFilter, m_font, textRun, boxRect, textOrigin, startOffset, endOffset, nullAtom(), 0, paintStyle.strokeWidth > 0, shadowOnly);
     } else {
         auto textDrawingMode = m_context.textDrawingMode();
-        auto shadowToUse = &shadow;
+        auto shadowToUse = shadow;
 
         for (auto paintType : paintStyle.paintOrder) {
             switch (paintType) {
@@ -198,7 +209,7 @@ void TextPainter::paintTextAndEmphasisMarksIfNeeded(const TextRun& textRun, cons
                 auto textDrawingModeWithoutStroke = textDrawingMode;
                 textDrawingModeWithoutStroke.remove(TextDrawingMode::Stroke);
                 m_context.setTextDrawingMode(textDrawingModeWithoutStroke);
-                paintTextWithShadows(shadowToUse, shadowColorFilter, m_font, textRun, boxRect, textOrigin, startOffset, endOffset, nullAtom(), 0, false);
+                paintTextWithShadows(shadowToUse, shadowColorFilter, m_font, textRun, boxRect, textOrigin, startOffset, endOffset, nullAtom(), 0, false, shadowOnly);
                 shadowToUse = nullptr;
                 m_context.setTextDrawingMode(textDrawingMode);
                 break;
@@ -207,7 +218,7 @@ void TextPainter::paintTextAndEmphasisMarksIfNeeded(const TextRun& textRun, cons
                 auto textDrawingModeWithoutFill = textDrawingMode;
                 textDrawingModeWithoutFill.remove(TextDrawingMode::Fill);
                 m_context.setTextDrawingMode(textDrawingModeWithoutFill);
-                paintTextWithShadows(shadowToUse, shadowColorFilter, m_font, textRun, boxRect, textOrigin, startOffset, endOffset, nullAtom(), 0, paintStyle.strokeWidth > 0);
+                paintTextWithShadows(shadowToUse, shadowColorFilter, m_font, textRun, boxRect, textOrigin, startOffset, endOffset, nullAtom(), 0, paintStyle.strokeWidth > 0, shadowOnly);
                 shadowToUse = nullptr;
                 m_context.setTextDrawingMode(textDrawingMode);
             }
@@ -235,17 +246,18 @@ void TextPainter::paintTextAndEmphasisMarksIfNeeded(const TextRun& textRun, cons
     }
 
     // FIXME: Truncate right-to-left text correctly.
-    paintTextWithShadows(&shadow, shadowColorFilter, m_isCombinedText ? m_renderStyle->fontCascade() : m_font, emphasisMarkTextRun, boxRect, emphasisMarkTextOrigin, startOffset, endOffset,
-        m_emphasisMark, m_emphasisMarkOffset, paintStyle.strokeWidth > 0);
+    paintTextWithShadows(shadow, shadowColorFilter, m_isCombinedText ? m_renderStyle->fontCascade() : m_font, emphasisMarkTextRun, boxRect, emphasisMarkTextOrigin, startOffset, endOffset,
+        m_emphasisMark, m_emphasisMarkOffset, paintStyle.strokeWidth > 0, shadowOnly);
 
     if (m_isCombinedText)
         m_context.concatCTM(rotation(boxRect, RotationDirection::Counterclockwise));
 }
 
-void TextPainter::paintRange(const TextRun& textRun, const FloatRect& boxRect, const FloatPoint& textOrigin, unsigned start, unsigned end)
+void TextPainter::paintRange(const TextRun& textRun, const FloatRect& boxRect, const FloatPoint& textOrigin, unsigned start, unsigned end, const Style::TextShadow* shadowOnly, bool suppressShadows)
 {
     ASSERT(start < end);
-    paintTextAndEmphasisMarksIfNeeded(textRun, boxRect, textOrigin, start, end, m_style, m_shadow, m_shadowColorFilter);
+    ASSERT(!shadowOnly || !suppressShadows);
+    paintTextAndEmphasisMarksIfNeeded(textRun, boxRect, textOrigin, start, end, m_style, suppressShadows ? nullptr : &m_shadow, m_shadowColorFilter, shadowOnly);
 }
 
 void TextPainter::setGlyphDisplayListIfNeeded(const InlineDisplay::Box& box, const PaintInfo& paintInfo, const Style::ComputedStyle& style, const TextRun& textRun)
