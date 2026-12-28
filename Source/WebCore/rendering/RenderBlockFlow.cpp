@@ -1923,7 +1923,7 @@ LayoutUnit RenderBlockFlow::collapseMarginsWithChildInfo(RenderBox* child, Margi
     if (layoutState->isPaginated() && layoutState->pageLogicalHeight() && logicalTopAfterMarginCollapse > logicalTopBeforeMarginCollapse
         && hasNextPage(logicalTopBeforeMarginCollapse)) {
         LayoutUnit logicalTopBeforePagination = logicalTopAfterMarginCollapse;
-        logicalTopAfterMarginCollapse = std::min(logicalTopAfterMarginCollapse, nextPageLogicalTop(logicalTopBeforeMarginCollapse));
+        logicalTopAfterMarginCollapse = std::min(logicalTopAfterMarginCollapse, marginLimitForPagination(child, logicalTopBeforeMarginCollapse));
         setLogicalHeight(logicalHeight() + (logicalTopAfterMarginCollapse - logicalTopBeforePagination));
     }
 
@@ -2086,7 +2086,7 @@ LayoutUnit RenderBlockFlow::estimateLogicalTopPosition(RenderBox& child, const M
     auto* layoutState = view().frameView().layoutContext().layoutState();
     if (layoutState->isPaginated() && layoutState->pageLogicalHeight() && logicalTopEstimate > logicalHeight()
         && hasNextPage(logicalHeight()))
-        logicalTopEstimate = std::min(logicalTopEstimate, nextPageLogicalTop(logicalHeight()));
+        logicalTopEstimate = std::min(logicalTopEstimate, marginLimitForPagination(&child, logicalHeight()));
 
     logicalTopEstimate += computedClearDeltaForChild(child, logicalTopEstimate);
 
@@ -2247,6 +2247,46 @@ static bool pageValuesForceBreakBefore(const RenderBlockFlow& parent, const Rend
         return false;
     auto parentUsedValue = usedPageValue(parent);
     return (endName.isNull() ? parentUsedValue : endName) != (startName.isNull() ? parentUsedValue : startName);
+}
+
+static bool hasForcedBreakAtEdge(const RenderBox& box, PageValueEdge edge, bool checkColumnBreaks)
+{
+    // Forced breaks on a first or last in-flow child propagate to its container. https://drafts.csswg.org/css-break/#break-propagation
+    // The ones in a nested multicol container are for its own columns.
+    for (CheckedPtr<const RenderBox> descendant = &box; descendant && !descendant->isRenderFragmentedFlow(); descendant = firstOrLastInFlowChild(*descendant, edge)) {
+        auto breakValue = edge == PageValueEdge::Start ? descendant->style().breakBefore() : descendant->style().breakAfter();
+        if (checkColumnBreaks ? breakValue == BreakBetween::Column : alwaysPageBreak(breakValue))
+            return true;
+    }
+    return false;
+}
+
+LayoutUnit RenderBlockFlow::marginLimitForPagination(const RenderBox* child, LayoutUnit logicalOffset) const
+{
+    // https://drafts.csswg.org/css-break/#break-margins
+    // An unforced break truncates the margins that adjoin it. A forced break preserves the margins after it.
+    // The break is between the child and its previous sibling when the previous sibling ends right at the end of a page or column.
+    auto isAtUnforcedBreak = [&] {
+        if (!child || childrenInline() || !pageLogicalHeightForOffset(logicalOffset) || pageRemainingLogicalHeightForOffset(logicalOffset, IncludePageBoundary))
+            return false;
+        CheckedPtr previous = child->previousInFlowSiblingBox();
+        if (!previous || !logicalHeightForChild(*previous) || logicalTopForChild(*previous) + logicalHeightForChild(*previous) != logicalOffset)
+            return false;
+        CheckedPtr fragmentedFlow = enclosingFragmentedFlow();
+        if (fragmentedFlow) {
+            // The first column of a column set starts the flow or follows a spanner.
+            auto offsetInFragmentedFlow = offsetFromLogicalTopOfFirstPage() + logicalOffset;
+            CheckedPtr fragment = fragmentedFlow->fragmentAtBlockOffset(this, offsetInFragmentedFlow, true);
+            if (!fragment || fragment->logicalTopForFragmentedFlowContent() == offsetInFragmentedFlow)
+                return false;
+        }
+        // The same break values force a break as in applyBeforeBreak() and applyAfterBreak().
+        bool checkColumnBreaks = fragmentedFlow && fragmentedFlow->shouldCheckColumnBreaks();
+        return !hasForcedBreakAtEdge(*previous, PageValueEdge::End, checkColumnBreaks)
+            && !hasForcedBreakAtEdge(*child, PageValueEdge::Start, checkColumnBreaks)
+            && (checkColumnBreaks || !pageValuesForceBreakBefore(*this, *child));
+    };
+    return isAtUnforcedBreak() ? logicalOffset : nextPageLogicalTop(logicalOffset);
 }
 
 LayoutUnit RenderBlockFlow::applyBeforeBreak(RenderBox& child, LayoutUnit logicalOffset)
