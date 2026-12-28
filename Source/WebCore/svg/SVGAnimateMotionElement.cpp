@@ -28,6 +28,7 @@
 #include "ContainerNodeInlines.h"
 #include "ElementChildIteratorInlines.h"
 #include "LegacyRenderSVGResource.h"
+#include "PathElement.h"
 #include "PathTraversalState.h"
 #include "SVGElementTypeHelpers.h"
 #include "SVGImageElement.h"
@@ -123,6 +124,33 @@ Variant<SVGAnimateMotionElement::RotateMode, float> SVGAnimateMotionElement::rot
     return valueOrDefault(parseNumber(rotate));
 }
 
+static Vector<FloatPoint> collectDiscretePathPoints(const Path& path)
+{
+    Vector<FloatPoint> points;
+    FloatPoint subpathStart;
+    path.applyElements([&](const PathElement& element) {
+        switch (element.type) {
+        case PathElement::Type::MoveToPoint:
+            subpathStart = element.points[0];
+            points.append(subpathStart);
+            break;
+        case PathElement::Type::AddLineToPoint:
+            points.append(element.points[0]);
+            break;
+        case PathElement::Type::AddQuadCurveToPoint:
+            points.append(element.points[1]);
+            break;
+        case PathElement::Type::AddCurveToPoint:
+            points.append(element.points[2]);
+            break;
+        case PathElement::Type::CloseSubpath:
+            points.append(subpathStart);
+            break;
+        }
+    });
+    return points;
+}
+
 void SVGAnimateMotionElement::updateAnimationPath()
 {
     m_animationPath = Path();
@@ -139,6 +167,7 @@ void SVGAnimateMotionElement::updateAnimationPath()
     if (!foundMPath && hasAttributeWithoutSynchronization(SVGNames::pathAttr))
         m_animationPath = m_path;
 
+    m_discretePathPoints = m_animationPath.isEmpty() ? Vector<FloatPoint> { } : collectDiscretePathPoints(m_animationPath);
     updateAnimationMode();
 }
 
@@ -220,6 +249,23 @@ void SVGAnimateMotionElement::calculateAnimatedValue(float percentage, unsigned 
         // Compute angle from fromPoint -> toPoint.
         FloatPoint delta(m_toPoint.x() - m_fromPoint.x(), m_toPoint.y() - m_fromPoint.y());
         angle = rad2deg(delta.slopeAngleRadians());
+    } else if (calcMode() == CalcMode::Discrete && !hasKeyPoints() && !m_discretePathPoints.isEmpty()) {
+        size_t pointIndex = 0;
+        if (percentage >= 1)
+            pointIndex = m_discretePathPoints.size() - 1;
+        else if (percentage > 0) {
+            if (keyTimes().size() == m_discretePathPoints.size())
+                pointIndex = std::min<size_t>(calculateKeyTimesIndex(percentage), m_discretePathPoints.size() - 1);
+            else
+                pointIndex = std::min<size_t>(static_cast<size_t>(percentage * m_discretePathPoints.size()), m_discretePathPoints.size() - 1);
+        }
+
+        transform->translate(m_discretePathPoints[pointIndex]);
+
+        if (isAccumulated() && repeatCount) {
+            auto endOfPath = m_discretePathPoints.last();
+            transform->translate(endOfPath.x() * static_cast<double>(repeatCount), endOfPath.y() * static_cast<double>(repeatCount));
+        }
     } else {
         // Path animation
         ASSERT(!m_animationPath.isEmpty());

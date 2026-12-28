@@ -23,6 +23,7 @@
 #include "Path.h"
 #include "SVGAnimationElement.h"
 #include <wtf/Variant.h>
+#include <wtf/Vector.h>
 
 namespace WebCore {
 
@@ -67,6 +68,7 @@ private:
 
     Path m_path;
     Path m_animationPath;
+    Vector<FloatPoint> m_discretePathPoints;
 };
     
 } // namespace WebCore
