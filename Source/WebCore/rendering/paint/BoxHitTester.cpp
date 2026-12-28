@@ -131,7 +131,9 @@ bool BoxHitTester::hitTestContentsClipShape(const DisplayIterator::UnfragmentedB
 {
     CheckedRef renderer = box.renderer();
     auto usedStyle = renderer->usedStyle();
-    if (!usedStyle.hasBorderShape())
+    if (!usedStyle.hasBorderRadiusOrBorderShape())
+        return true;
+    if (!usedStyle.hasBorderShape() && (renderer->effectiveOverflowX() == Overflow::Visible || renderer->effectiveOverflowY() == Overflow::Visible))
         return true;
 
     auto borderShape = BorderShapePainter::shapeForBorderRect(usedStyle, LayoutRect(origin, box.borderBoxSize()));

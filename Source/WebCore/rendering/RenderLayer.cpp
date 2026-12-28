@@ -5226,6 +5226,24 @@ void RenderLayer::clearAnchorScrollAdjustment()
         setNeedsCompositingGeometryUpdate();
 }
 
+static bool hitTestAncestorClipShapes(const RenderLayer& layer, const RenderLayer& rootLayer, const HitTestLocation& location)
+{
+    if (&layer == &rootLayer)
+        return true;
+
+    for (CheckedPtr ancestor = layer.parent(); ancestor; ancestor = ancestor->parent()) {
+        CheckedPtr box = ancestor->renderBox();
+        if (box && box->hasNonVisibleOverflow() && box->usedStyle().hasBorderRadiusOrBorderShape() && layer.ancestorLayerIsInContainingBlockChain(*ancestor)) {
+            auto origin = toLayoutPoint(ancestor->offsetFromAncestor(&rootLayer, RenderLayer::AdjustForColumns));
+            if (!Paint::BoxHitTester::hitTestContentsClipShape(*DisplayIterator::rootBoxFor(*box), location, origin))
+                return false;
+        }
+        if (ancestor == &rootLayer)
+            break;
+    }
+    return true;
+}
+
 // hitTestLocation and hitTestRect are relative to rootLayer.
 // A 'flattening' layer is one preserves3D() == false.
 // transformState.m_accumulatedTransform holds the transform from the containing flattening layer.
@@ -5289,7 +5307,7 @@ RenderLayer::HitLayer RenderLayer::hitTestLayer(RenderLayer* rootLayer, RenderLa
             ClipRectsContext clipRectsContext(rootLayer, RootRelativeClipRects, { ClipRectsOption::RespectOverflowClip });
             ClipRect clipRect = backgroundClipRect(clipRectsContext);
             // Test the enclosing clip now.
-            if (!clipRect.intersects(hitTestLocation))
+            if (!clipRect.intersects(hitTestLocation) || (clipRect.affectedByRadius() && !hitTestAncestorClipShapes(*this, *rootLayer, hitTestLocation)))
                 return { };
         }
 
@@ -5351,6 +5369,11 @@ RenderLayer::HitLayer RenderLayer::hitTestLayer(RenderLayer* rootLayer, RenderLa
     // Collect the fragments. This will compute the clip rectangles for each layer fragment.
     LayerFragments layerFragments;
     collectFragments(layerFragments, rootLayer, hitTestRect, IncludeCompositedPaginatedLayers, RootRelativeClipRects, { ClipRectsOption::RespectOverflowClip }, offsetFromRoot);
+    // Descendant layers can escape this layer's overflow clips and test their own clips separately.
+    // FIXME: The shapes of clips that continue in later columns are not tested, only their rects.
+    layerFragments.removeAllMatching([&](const LayerFragment& fragment) {
+        return fragment.backgroundRect().affectedByRadius() && fragment.paginationOffset.isZero() && !hitTestAncestorClipShapes(*this, *rootLayer, hitTestLocation);
+    });
 
     // The resize control is painted on top of all content, so hit-test it first.
     LayoutPoint localPoint;
@@ -5474,19 +5497,19 @@ RenderLayer::HitLayer RenderLayer::hitTestTransformedLayerInFragments(RenderLaye
         
         // Apply the page/column clip for this fragment, as well as any clips established by layers in between us and
         // the enclosing pagination layer.
-        LayoutRect clipRect = fragment.dirtyBackgroundRect().rect();
+        auto clipRect = fragment.dirtyBackgroundRect();
 
         // Now compute the clips within a given fragment
         if (parent() != paginatedLayer) {
             offsetOfPaginationLayerFromRoot = toLayoutSize(paginatedLayer->convertToLayerCoords(rootLayer, toLayoutPoint(offsetOfPaginationLayerFromRoot)));
     
             ClipRectsContext clipRectsContext(paginatedLayer, RootRelativeClipRects, { ClipRectsOption::RespectOverflowClip });
-            LayoutRect parentClipRect = backgroundClipRect(clipRectsContext).rect();
+            auto parentClipRect = backgroundClipRect(clipRectsContext);
             parentClipRect.move(fragment.paginationOffset + offsetOfPaginationLayerFromRoot);
             clipRect.intersect(parentClipRect);
         }
         
-        if (!hitTestLocation.intersects(clipRect))
+        if (!clipRect.intersects(hitTestLocation) || (clipRect.affectedByRadius() && fragment.paginationOffset.isZero() && !hitTestAncestorClipShapes(*this, *rootLayer, hitTestLocation)))
             continue;
 
         auto hitLayer = hitTestLayerByApplyingTransform(rootLayer, containerLayer, request, result, hitTestRect, hitTestLocation,
