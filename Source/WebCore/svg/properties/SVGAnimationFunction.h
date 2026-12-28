@@ -49,6 +49,7 @@ protected:
     }
 
     virtual void addFromAndToValues(SVGElement&) { }
+    bool allowsEmptyFrom() const { return m_animationMode == AnimationMode::To || m_animationMode == AnimationMode::By; }
 
     AnimationMode m_animationMode;
 };

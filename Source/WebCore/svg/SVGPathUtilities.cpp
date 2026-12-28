@@ -118,6 +118,9 @@ bool buildSVGPathByteStreamFromString(StringView d, SVGPathByteStream& result, P
 
 bool canBlendSVGPathByteStreams(const SVGPathByteStream& fromStream, const SVGPathByteStream& toStream)
 {
+    if (fromStream.isEmpty() != toStream.isEmpty())
+        return false;
+
     auto fromSource = makeUniqueRef<SVGPathByteStreamSource>(fromStream);
     auto toSource = makeUniqueRef<SVGPathByteStreamSource>(toStream);
     return SVGPathBlender::canBlendPaths(fromSource, toSource);
@@ -125,25 +128,26 @@ bool canBlendSVGPathByteStreams(const SVGPathByteStream& fromStream, const SVGPa
 
 bool buildAnimatedSVGPathByteStream(const SVGPathByteStream& fromStream, const SVGPathByteStream& toStream, SVGPathByteStream& result, float progress)
 {
+    ASSERT(&fromStream != &result);
     ASSERT(&toStream != &result);
     result.clear();
     if (toStream.isEmpty())
-        return true;
+        return fromStream.isEmpty();
 
     auto builder = makeUniqueRef<SVGPathByteStreamBuilder>();
 
     auto fromSource = makeUniqueRef<SVGPathByteStreamSource>(fromStream);
     auto toSource = makeUniqueRef<SVGPathByteStreamSource>(toStream);
-    bool success = SVGPathBlender::blendAnimatedPath(fromSource, toSource, builder, progress);
+    if (!SVGPathBlender::blendAnimatedPath(fromSource, toSource, builder, progress))
+        return false;
     result = builder->takeByteStream();
-    return success;
+    return true;
 }
 
 bool addToSVGPathByteStream(SVGPathByteStream& streamToAppendTo, const SVGPathByteStream& byStream, unsigned repeatCount)
 {
-    // The byStream will be blended with streamToAppendTo. So streamToAppendTo has to have elements.
     if (streamToAppendTo.isEmpty() || byStream.isEmpty())
-        return true;
+        return streamToAppendTo.isEmpty() && byStream.isEmpty();
 
     auto builder = makeUniqueRef<SVGPathByteStreamBuilder>();
 
@@ -151,9 +155,12 @@ bool addToSVGPathByteStream(SVGPathByteStream& streamToAppendTo, const SVGPathBy
 
     auto fromSource = makeUniqueRef<SVGPathByteStreamSource>(fromStreamCopy);
     auto bySource = makeUniqueRef<SVGPathByteStreamSource>(byStream);
-    bool success = SVGPathBlender::addAnimatedPath(fromSource, bySource, builder, repeatCount);
+    if (!SVGPathBlender::addAnimatedPath(fromSource, bySource, builder, repeatCount)) {
+        streamToAppendTo = WTF::move(fromStreamCopy);
+        return false;
+    }
     streamToAppendTo = builder->takeByteStream();
-    return success;
+    return true;
 }
 
 unsigned getSVGPathSegAtLengthFromSVGPathByteStream(const SVGPathByteStream& stream, float length)

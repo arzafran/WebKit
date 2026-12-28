@@ -75,8 +75,8 @@ public:
     {
         m_from = SVGPropertyTraits<Color>::fromString(targetElement, from);
         m_to = SVGPropertyTraits<Color>::fromString(targetElement, to);
-        // Allow empty 'from' for to-animation mode.
-        return (from.isEmpty() || m_from.isValid()) && m_to.isValid();
+        // Allow empty 'from' for to- and by-animation modes.
+        return (allowsEmptyFrom() || m_from.isValid()) && m_to.isValid();
     }
 
     bool setToAtEndOfDurationValue(SVGElement& targetElement, const String& toAtEndOfDuration) override
@@ -159,8 +159,8 @@ public:
 
     bool setFromAndToValues(SVGElement&, const String& from, const String& to) override
     {
-        // Allow empty 'from' for to-animation mode, where the start value is derived at runtime.
-        if (!from.isEmpty() && m_from.setValueAsString(from, m_lengthMode).hasException())
+        // Allow empty 'from' for to- and by-animation modes, where the start value is derived at runtime.
+        if (!allowsEmptyFrom() && m_from.setValueAsString(from, m_lengthMode).hasException())
             return false;
         return !m_to.setValueAsString(to, m_lengthMode).hasException();
     }
@@ -215,8 +215,8 @@ public:
 
     bool setFromAndToValues(SVGElement&, const String& from, const String& to) override
     {
-        // In to-animation mode 'from' is empty; the start value is resolved at runtime.
-        auto fromNumber = !from.isEmpty() ? SVGPropertyTraits<float>::parse(from) : std::optional<float>(0);
+        // In to- and by-animation modes 'from' is omitted; the start value is resolved at runtime.
+        auto fromNumber = allowsEmptyFrom() ? std::optional<float>(0) : SVGPropertyTraits<float>::parse(from);
         auto toNumber = SVGPropertyTraits<float>::parse(to);
         if (!fromNumber || !toNumber)
             return false;
@@ -270,6 +270,20 @@ public:
         return true;
     }
 
+    bool setFromAndByValues(SVGElement& targetElement, const String& from, const String& by) override
+    {
+        if (!setFromAndToValues(targetElement, from, by))
+            return false;
+
+        if (m_animationMode == AnimationMode::By)
+            return !m_to.isEmpty();
+
+        if (m_from.isEmpty() || m_to.isEmpty())
+            return false;
+
+        return addToSVGPathByteStream(m_to, m_from);
+    }
+
     bool setToAtEndOfDurationValue(SVGElement&, const String& toAtEndOfDuration) override
     {
         auto toAtEndOfDurationStream = SVGPathByteStream::create(toAtEndOfDuration);
@@ -281,34 +295,39 @@ public:
 
     void animate(SVGElement&, float progress, unsigned repeatCount, SVGPathByteStream& animated)
     {
-        SVGPathByteStream underlyingPath;
-        if (m_animationMode == AnimationMode::To)
-            underlyingPath = animated;
+        if (m_animationMode == AnimationMode::By) {
+            SVGPathByteStream result;
+            if (!buildAnimatedSVGPathByteStream(m_from, m_to, result, progress))
+                return;
 
-        const SVGPathByteStream& from = m_animationMode == AnimationMode::To ? underlyingPath : m_from;
+            if (!addToSVGPathByteStream(result, animated))
+                return;
 
-        // Cache the current animated value before the buildAnimatedSVGPathByteStream() clears animatedPath.
-        SVGPathByteStream lastAnimated;
-        if (!from.size() || (m_isAdditive && m_animationMode != AnimationMode::To))
-            lastAnimated = animated;
+            if (m_isAccumulated && repeatCount) {
+                if (!addToSVGPathByteStream(result, toAtEndOfDuration(), repeatCount))
+                    return;
+            }
 
-        buildAnimatedSVGPathByteStream(from, m_to, animated, progress);
+            animated = WTF::move(result);
+            return;
+        }
+
+        const SVGPathByteStream& from = m_animationMode == AnimationMode::To ? animated : m_from;
+        SVGPathByteStream result;
+        if (m_calcMode == CalcMode::Discrete || !canBlendSVGPathByteStreams(from, m_to) || !buildAnimatedSVGPathByteStream(from, m_to, result, progress))
+            result = progress < 0.5f ? from : m_to;
 
         // Handle additive='sum'.
-        if (!lastAnimated.isEmpty())
-            addToSVGPathByteStream(animated, lastAnimated);
+        if (m_isAdditive && m_animationMode != AnimationMode::To) {
+            if (!addToSVGPathByteStream(result, animated))
+                return;
+        }
 
         // Handle accumulate='sum'.
         if (m_isAccumulated && repeatCount)
-            addToSVGPathByteStream(animated, toAtEndOfDuration(), repeatCount);
-    }
+            addToSVGPathByteStream(result, toAtEndOfDuration(), repeatCount);
 
-private:
-    void addFromAndToValues(SVGElement&) override
-    {
-        if (!m_from.size() || m_from.size() != m_to.size())
-            return;
-        addToSVGPathByteStream(m_to, m_from);
+        animated = WTF::move(result);
     }
 };
 
@@ -319,8 +338,8 @@ public:
 
     bool setFromAndToValues(SVGElement&, const String& from, const String& to) override
     {
-        // In to-animation mode 'from' is empty; the start value is resolved at runtime.
-        auto fromRect = !from.isEmpty() ? parseRect(from) : std::optional<FloatRect>(FloatRect { });
+        // In to- and by-animation modes 'from' is omitted; the start value is resolved at runtime.
+        auto fromRect = allowsEmptyFrom() ? std::optional<FloatRect>(FloatRect { }) : parseRect(from);
         auto toRect = parseRect(to);
         if (!fromRect || !toRect)
             return false;
