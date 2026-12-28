@@ -579,6 +579,7 @@ void RenderBoxModelObject::computeStickyPositionConstraints(StickyPositionViewpo
         containerContentRect = containingBlock->computedCSSContentBoxRect();
     } else {
         containerContentRect = containingBlock->layoutOverflowRect();
+        containingBlock->blockStartRelativeToPhysical(containerContentRect);
         containerContentRect.contract(LayoutBoxExtent {
             containingBlock->computedCSSPaddingTop(), containingBlock->computedCSSPaddingRight(),
             containingBlock->computedCSSPaddingBottom(), containingBlock->computedCSSPaddingLeft() });
@@ -607,7 +608,7 @@ void RenderBoxModelObject::computeStickyPositionConstraints(StickyPositionViewpo
             enclosingClippingBox->borderTop() + enclosingClippingBox->paddingTop());
         if (enclosingClippingBox.ptr() != containingBlock) {
             if (CheckedPtr scrollableArea = enclosingClippingLayer->scrollableArea())
-                containerLocationRelativeToScrollingAncestor += scrollableArea->scrollOffset();
+                containerLocationRelativeToScrollingAncestor += scrollableArea->scrollPosition();
         }
         containerRectRelativeToScrollingAncestor.setLocation(containerLocationRelativeToScrollingAncestor);
     }
@@ -636,7 +637,7 @@ void RenderBoxModelObject::computeStickyPositionConstraints(StickyPositionViewpo
 
         if (enclosingClippingBox.ptr() != parent()) {
             if (CheckedPtr scrollableArea = enclosingClippingLayer->scrollableArea())
-                stickyBoxRelativeToScrollingAncestor.moveBy(scrollableArea->scrollOffset());
+                stickyBoxRelativeToScrollingAncestor.moveBy(scrollableArea->scrollPosition());
         }
     }
     constraints.setStickyBoxRect(stickyBoxRelativeToScrollingAncestor);
@@ -698,15 +699,15 @@ FloatRect RenderBoxModelObject::constrainingRectForStickyPosition(const RenderBo
         FloatRect constrainingRect = enclosingClippingBox.localToContainerQuad(FloatRect(clipRect), protect(view()).ptr()).boundingBox();
 
         CheckedPtr scrollableArea = enclosingClippingLayer->scrollableArea();
-        FloatPoint scrollOffset;
+        FloatPoint scrollPosition;
         if (scrollableArea)
-            scrollOffset = FloatPoint() + scrollableArea->scrollOffset();
+            scrollPosition = scrollableArea->scrollPosition();
 
         float scrollbarOffset = 0;
         if (scrollableArea && enclosingClippingBox.hasLayer() && enclosingClippingBox.shouldPlaceVerticalScrollbarOnLeft())
             scrollbarOffset = scrollableArea->verticalScrollbarWidth(OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize, isHorizontalWritingMode());
 
-        constrainingRect.setLocation(FloatPoint(scrollOffset.x() + scrollbarOffset, scrollOffset.y()));
+        constrainingRect.setLocation(FloatPoint(scrollPosition.x() + scrollbarOffset, scrollPosition.y()));
         return constrainingRect;
     }
     
