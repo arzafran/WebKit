@@ -34,18 +34,22 @@
 #include "GraphicsContext.h"
 #include "ImageBuffer.h"
 #include "ImageQualityController.h"
-#include "LegacyRenderSVGResourceMasker.h"
+#include "LegacyRenderSVGResourceMaskerInlines.h"
 #include "ReferencedSVGResources.h"
 #include "RenderElement.h"
 #include "RenderImage.h"
 #include "RenderObjectInlines.h"
-#include "RenderSVGResourceMasker.h"
+#include "RenderSVGModelObjectInlines.h"
+#include "RenderSVGResourceMaskerInlines.h"
 #include "RenderView.h"
 #include "SVGImage.h"
+#include "SVGLengthContext.h"
 #include "SVGMaskElement.h"
 #include "SVGSVGElement.h"
 #include "SVGURIReference.h"
+#include "SVGVisitedRendererTracking.h"
 #include "StyleComputedStyle+GettersInlines.h"
+#include "StyleMaskLayer.h"
 #include <wtf/Borrow.h>
 #include <wtf/TZoneMallocInlines.h>
 
@@ -401,6 +405,57 @@ CachedImage::ReferencedSVGResource CachedImage::referencedSVGResource(const Rend
 
     CheckedPtr legacyResource = legacyRenderSVGResource(&renderer);
     return { nullptr, legacyResource.get() };
+}
+
+template<typename Masker>
+static ImageDrawResult drawSVGMask(GraphicsContext& context, Masker& masker, const MaskLayer& layer, const FloatRect& borderBox, float zoom, CompositeOperator op)
+{
+    GraphicsContextStateSaver stateSaver(context);
+    context.setCompositeOperation(op);
+
+    // Composite the whole mask, including transparent areas outside the mask region.
+    TransparencyLayerScope scope(context, 1, op != CompositeOperator::SourceOver);
+
+    static NeverDestroyed<SVGVisitedRendererTracking::VisitedSet> visitedSet;
+    SVGVisitedRendererTracking tracking(visitedSet);
+    if (tracking.isVisiting(masker))
+        return ImageDrawResult::DidNothing;
+    SVGVisitedRendererTracking::Scope recursionScope(tracking, masker);
+
+    context.translate(borderBox.location());
+    context.scale(zoom);
+    FloatRect objectBoundingBox { { }, borderBox.size() / zoom };
+    Ref element = masker.maskElement();
+    auto region = SVGLengthContext::resolveRectangle(element.get(), element->maskUnits(), objectBoundingBox);
+    region.intersect(context.clipBounds());
+    if (region.isEmpty())
+        return ImageDrawResult::DidNothing;
+
+    auto bounds = enclosingIntRect(region);
+    auto colorSpace = masker.style().colorInterpolation() == ColorInterpolation::LinearRGB ? ColorSpace::LinearSRGB() : ColorSpace::SRGB();
+    RefPtr buffer = context.createScaledImageBuffer(bounds.size(), context.scaleFactor(), colorSpace, RenderingMode::Unaccelerated);
+    if (!buffer)
+        return ImageDrawResult::DidNothing;
+
+    auto& maskContext = buffer->context();
+    maskContext.translate(-FloatPoint(bounds.location()));
+    maskContext.clip(region);
+    if (!masker.drawContentIntoContext(maskContext, objectBoundingBox))
+        return ImageDrawResult::DidNothing;
+    if (layer.maskTypeForPainting(masker.style().maskType()) == MaskType::Luminance)
+        buffer->convertToLuminanceMask();
+    context.drawImageBuffer(*buffer, bounds);
+    return ImageDrawResult::DidDraw;
+}
+
+std::optional<ImageDrawResult> CachedImage::drawSVGMaskIfReferenced(GraphicsContext& context, const RenderElement& renderer, const MaskLayer& layer, const FloatRect& borderBox, CompositeOperator op) const
+{
+    auto referenced = referencedSVGResource(renderer);
+    if (CheckedPtr masker = dynamicDowncast<RenderSVGResourceMasker>(referenced.resource))
+        return drawSVGMask(context, *masker, layer, borderBox, renderer.style().usedZoom(), op);
+    if (CheckedPtr masker = dynamicDowncast<LegacyRenderSVGResourceMasker>(referenced.legacyResource))
+        return drawSVGMask(context, *masker, layer, borderBox, renderer.style().usedZoom(), op);
+    return std::nullopt;
 }
 
 ImageDrawResult CachedImage::drawSVGResource(GraphicsContext& context, const ReferencedSVGResource& referenced, const ImageDrawDescriptor& descriptor, const FloatRect& destination, const FloatRect& source) const

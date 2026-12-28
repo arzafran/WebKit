@@ -54,6 +54,7 @@
 #include "Settings.h"
 #include "StyleBackgroundImageSizing.h"
 #include "StyleBoxShadow.h"
+#include "StyleCachedImage.h"
 #include "StyleMaskImageSizing.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 #include "TextBoxPainter.h"
@@ -339,6 +340,29 @@ template<typename Layer> void BackgroundPainter::paintFillLayerImpl(const Color&
     bool colorVisible = bgColor.isVisible();
     float snappingScaleFactor = documentState().pixelSnappingScaleFactor;
     FloatRect pixelSnappedRect = snapRectToDevicePixels(rect, snappingScaleFactor);
+
+    auto didDrawImage = [&](ImageDrawResult result, const RenderElement& client, const FloatRect& destination) {
+        if (result == ImageDrawResult::DidNothing || context.paintingDisabled())
+            return;
+        if (RefPtr element = m_renderer->element())
+            element->setHasEverPaintedImages(true);
+        if (bgImage->currentFrameIsComplete(&client)) {
+            if (auto styleable = Styleable::fromRenderer(m_renderer))
+                protect(document())->didPaintImage(styleable->element, bgImage.get(), destination);
+        }
+    };
+
+    auto imageCompositeOp = op == CompositeOperator::SourceOver ? layer.layer.compositeForPainting(layer.isLast) : op;
+    // An SVG <mask> defines its own painting area and coordinate system.
+    if constexpr (std::is_same_v<Layer, Style::MaskLayer>) {
+        if (RefPtr image = dynamicDowncast<Style::CachedImage>(bgImage); shouldPaintBackgroundImage && !baseBgColorOnly && image) {
+            auto borderBox = backgroundImageStrip.isEmpty() ? pixelSnappedRect : snapRectToDevicePixels(backgroundImageStrip, snappingScaleFactor);
+            if (auto result = image->drawSVGMaskIfReferenced(context, m_renderer, layer.layer, borderBox, imageCompositeOp)) {
+                didDrawImage(*result, m_renderer, borderBox);
+                return;
+            }
+        }
+    }
 
     auto borderShapeRespectingBleedAvoidance = [&](RectEdges<bool> closedEdges, bool shrinkForBleedAvoidance = true) {
         auto borderRect = rect;
@@ -668,7 +692,7 @@ template<typename Layer> void BackgroundPainter::paintFillLayerImpl(const Color&
             ImageDrawDescriptor descriptor {
                 concreteObjectSize,
                 bgImage->renditionOptionsForRenderer(clientForBackgroundImage),
-                op == CompositeOperator::SourceOver ? layer.layer.compositeForPainting(layer.isLast) : op,
+                imageCompositeOp,
                 layerBlendMode,
                 bgImage->decodingModeForImageDraw(m_renderer, m_paintInfo),
                 orientation,
@@ -697,15 +721,7 @@ template<typename Layer> void BackgroundPainter::paintFillLayerImpl(const Color&
                 bgImage->addClientWaitingForAsyncDecoding(protect(m_renderer->styleImageClient()));
             }
 
-            if (drawResult != ImageDrawResult::DidNothing && !context.paintingDisabled()) {
-                if (RefPtr element = m_renderer->element())
-                    element->setHasEverPaintedImages(true);
-
-                if (bgImage->currentFrameIsComplete(clientForBackgroundImage.ptr())) {
-                    if (auto styleable = Styleable::fromRenderer(m_renderer))
-                        protect(document())->didPaintImage(styleable->element, bgImage.get(), geometry.destinationRect);
-                }
-            }
+            didDrawImage(drawResult, clientForBackgroundImage, geometry.destinationRect);
         }
     }
 }

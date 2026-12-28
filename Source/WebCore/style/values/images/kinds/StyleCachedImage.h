@@ -48,6 +48,8 @@ class TreeScope;
 
 namespace Style {
 
+struct MaskLayer;
+
 // https://svgwg.org/specs/integration/#referencing-modes
 enum class SVGReferencingMode : uint8_t {
     AnimatedImageDocument = 1 << 0,
@@ -112,6 +114,7 @@ public:
     bool usesDataProtocol() const final;
 
     URL url() const final;
+    std::optional<ImageDrawResult> drawSVGMaskIfReferenced(GraphicsContext&, const RenderElement&, const MaskLayer&, const FloatRect& borderBox, CompositeOperator) const;
 
     // CachedResourceClient.
     void ref() const override final { Image::ref(); }
