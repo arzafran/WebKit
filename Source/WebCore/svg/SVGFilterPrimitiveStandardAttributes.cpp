@@ -104,9 +104,21 @@ RefPtr<FilterEffect> SVGFilterPrimitiveStandardAttributes::filterEffect(const Fi
         m_effectPlacement = placement;
         m_effect = createFilterEffect(inputs, destinationContext);
     }
-    if (RefPtr effect = m_effect)
-        updateTaintsOrigin(*effect, inputs);
-    return m_effect;
+    RefPtr effect = m_effect;
+    if (!effect)
+        return nullptr;
+
+    updateTaintsOrigin(*effect, inputs);
+
+    // §16.4: feDisplacementMap is a pass-through when in2 is tainted. The taint can come from the source graphic, which
+    // differs between the clients of the filter, so do not change the effect they share.
+    if (RefPtr displacementMap = dynamicDowncast<FEDisplacementMap>(*effect); displacementMap && inputs.size() > 1 && inputs[1]->taintsOrigin()) {
+        Ref passThrough = FEDisplacementMap::create(displacementMap->xChannelSelector(), displacementMap->yChannelSelector(), displacementMap->scale(), displacementMap->operatingColorSpace(), true);
+        passThrough->setTaintsOrigin(displacementMap->taintsOrigin());
+        return passThrough;
+    }
+
+    return effect;
 }
 
 void SVGFilterPrimitiveStandardAttributes::updateTaintsOrigin(FilterEffect& effect, const FilterEffectVector& inputs) const
@@ -116,17 +128,15 @@ void SVGFilterPrimitiveStandardAttributes::updateTaintsOrigin(FilterEffect& effe
         return input->taintsOrigin();
     });
     effect.setTaintsOrigin(taint);
-    // §16.4: feDisplacementMap pass-through when in2 is tainted.
-    if (auto* displacementMap = dynamicDowncast<FEDisplacementMap>(effect))
-        displacementMap->setIn2IsTainted(inputs.size() > 1 && inputs[1]->taintsOrigin());
 }
 
 void SVGFilterPrimitiveStandardAttributes::primitiveAttributeChanged(const QualifiedName& attribute)
 {
     RefPtr effect = m_effect;
     // §16.3: a self-taint flip (e.g. flood-color toggled to/from currentColor) needs a graph
-    // rebuild so downstream taint propagation is redone.
-    if (effect && effect->taintsOrigin() != taintsOrigin()) {
+    // rebuild so downstream taint propagation is redone. The effect can also be tainted by the
+    // source graphic of one of the clients that share it, which would hide a flip.
+    if (effect && (effect->taintsOrigin() || taintsOrigin())) {
         markFilterEffectForRebuild();
         return;
     }

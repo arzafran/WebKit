@@ -41,11 +41,11 @@ namespace WebCore {
 
 static constexpr unsigned maxCountChildNodes = 200;
 
-RefPtr<SVGFilterRenderer> SVGFilterRenderer::create(SVGElement *contextElement, SVGFilterElement& filterElement, const FilterGeometry& geometry, OptionSet<FilterRenderingMode> preferredRenderingModes, OptionSet<FilterRenderingOption> renderingOptions, const GraphicsContext& destinationContext, std::optional<RenderingResourceIdentifier> renderingResourceIdentifier)
+RefPtr<SVGFilterRenderer> SVGFilterRenderer::create(SVGElement *contextElement, SVGFilterElement& filterElement, const FilterGeometry& geometry, OptionSet<FilterRenderingMode> preferredRenderingModes, OptionSet<FilterRenderingOption> renderingOptions, const GraphicsContext& destinationContext, std::optional<RenderingResourceIdentifier> renderingResourceIdentifier, bool sourceGraphicTaintsOrigin)
 {
     Ref filter = adoptRef(*new SVGFilterRenderer(geometry, filterElement.primitiveUnits(), renderingOptions, renderingResourceIdentifier));
 
-    auto result = buildExpression(contextElement, filterElement, filter, destinationContext);
+    auto result = buildExpression(contextElement, filterElement, filter, destinationContext, sourceGraphicTaintsOrigin);
     if (!result)
         return nullptr;
 
@@ -86,7 +86,7 @@ SVGFilterRenderer::SVGFilterRenderer(const FilterGeometry& geometry, SVGUnitType
 {
 }
 
-static std::optional<std::tuple<SVGFilterEffectGraph, FilterEffectGeometryMap>> buildFilterEffectGraph(SVGElement *contextElement, SVGFilterElement& filterElement, const SVGFilterRenderer& filter, const GraphicsContext& destinationContext)
+static std::optional<std::tuple<SVGFilterEffectGraph, FilterEffectGeometryMap>> buildFilterEffectGraph(SVGElement *contextElement, SVGFilterElement& filterElement, const SVGFilterRenderer& filter, const GraphicsContext& destinationContext, bool sourceGraphicTaintsOrigin)
 {
     if (filterElement.countChildNodes() > maxCountChildNodes)
         return std::nullopt;
@@ -97,7 +97,12 @@ static std::optional<std::tuple<SVGFilterEffectGraph, FilterEffectGeometryMap>> 
     const auto colorSpace = ColorSpace::SRGB();
 #endif
 
-    SVGFilterEffectGraph graph(SourceGraphic::create(colorSpace), SourceAlpha::create(colorSpace));
+    Ref sourceGraphic = SourceGraphic::create(colorSpace);
+    Ref sourceAlpha = SourceAlpha::create(colorSpace);
+    sourceGraphic->setTaintsOrigin(sourceGraphicTaintsOrigin);
+    sourceAlpha->setTaintsOrigin(sourceGraphicTaintsOrigin);
+
+    SVGFilterEffectGraph graph(WTF::move(sourceGraphic), WTF::move(sourceAlpha));
     FilterEffectGeometryMap effectGeometryMap;
 
     for (Ref effectElement : childrenOfType<SVGFilterPrimitiveStandardAttributes>(filterElement)) {
@@ -140,9 +145,9 @@ static std::optional<std::tuple<SVGFilterEffectGraph, FilterEffectGeometryMap>> 
     return { { WTF::move(graph), WTF::move(effectGeometryMap) } };
 }
 
-std::optional<std::tuple<SVGFilterExpression, FilterEffectVector>> SVGFilterRenderer::buildExpression(SVGElement *contextElement, SVGFilterElement& filterElement, const SVGFilterRenderer& filter, const GraphicsContext& destinationContext)
+std::optional<std::tuple<SVGFilterExpression, FilterEffectVector>> SVGFilterRenderer::buildExpression(SVGElement *contextElement, SVGFilterElement& filterElement, const SVGFilterRenderer& filter, const GraphicsContext& destinationContext, bool sourceGraphicTaintsOrigin)
 {
-    auto result = buildFilterEffectGraph(contextElement, filterElement, filter, destinationContext);
+    auto result = buildFilterEffectGraph(contextElement, filterElement, filter, destinationContext, sourceGraphicTaintsOrigin);
     if (!result)
         return std::nullopt;
 
@@ -338,6 +343,12 @@ bool SVGFilterRenderer::renderingTaintsOrigin() const
             return true;
     }
     return false;
+}
+
+bool SVGFilterRenderer::resultTaintsOrigin() const
+{
+    ASSERT(!m_expression.isEmpty());
+    return m_effects[m_expression.last().index]->taintsOrigin();
 }
 
 FilterEffectVector SVGFilterRenderer::effectsOfType(FilterFunction::Type filterType) const

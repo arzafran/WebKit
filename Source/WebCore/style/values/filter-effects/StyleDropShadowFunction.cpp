@@ -95,7 +95,10 @@ auto Evaluation<DropShadow, Ref<FilterEffect>>::operator()(const DropShadow& val
     auto y = Style::roundForImpreciseConversion<int>(evaluate<float>(value.location.y(), zoom));
     auto stdDeviation = Style::roundForImpreciseConversion<int>(evaluate<float>(value.stdDeviation, zoom));
 
-    return FEDropShadow::create(stdDeviation, stdDeviation, x, y, value.color.resolveColor(ResolvedColors::fromStyle(style, StyleColorOptionsPurpose::Rendering)), 1);
+    Ref effect = FEDropShadow::create(stdDeviation, stdDeviation, x, y, value.color.resolveColor(ResolvedColors::fromStyle(style, StyleColorOptionsPurpose::Rendering)), 1);
+    // https://drafts.csswg.org/filter-effects-1/#tainted-filter-primitives
+    effect->setTaintsOrigin(value.color.containsCurrentColor());
+    return effect;
 }
 
 // MARK: - Platform

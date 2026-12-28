@@ -54,7 +54,6 @@ public:
 
     // §16.4: when in2 is tainted, this primitive becomes a pass-through of in.
     bool in2IsTainted() const { return m_in2IsTainted; }
-    void setIn2IsTainted(bool tainted) { m_in2IsTainted = tainted; }
 
     static IntOutsets calculateOutsets(const FloatSize& maxDisplacement);
 

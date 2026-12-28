@@ -166,7 +166,7 @@ FloatRect CSSFilterRenderer::referenceFilterRegionForCSSBox(const RenderElement&
     return region;
 }
 
-static RefPtr<SVGFilterRenderer> createReferenceFilter(const CSSFilterRenderer& filter, const Style::FilterReference& filterReference, RenderElement* renderer, OptionSet<FilterRenderingMode> preferredRenderingModes, OptionSet<FilterRenderingOption> renderingOptions, const GraphicsContext& destinationContext)
+static RefPtr<SVGFilterRenderer> createReferenceFilter(const CSSFilterRenderer& filter, const Style::FilterReference& filterReference, RenderElement* renderer, OptionSet<FilterRenderingMode> preferredRenderingModes, OptionSet<FilterRenderingOption> renderingOptions, const GraphicsContext& destinationContext, bool sourceTaintsOrigin)
 {
     // Reference filters need the element they are applied to.
     if (!renderer)
@@ -186,14 +186,14 @@ static RefPtr<SVGFilterRenderer> createReferenceFilter(const CSSFilterRenderer& 
     if (renderingOptions.contains(FilterRenderingOption::ApplyToSVGRenderer))
         ImageBuffer::sizeNeedsClamping(geometry.filterRegion.size(), geometry.scale);
 
-    return SVGFilterRenderer::create(contextElement.get(), *filterElement, geometry, preferredRenderingModes, renderingOptions, destinationContext);
+    return SVGFilterRenderer::create(contextElement.get(), *filterElement, geometry, preferredRenderingModes, renderingOptions, destinationContext, std::nullopt, sourceTaintsOrigin);
 }
 
-RefPtr<FilterFunction> CSSFilterRenderer::buildFilterFunction(RenderElement* renderer, const Style::ComputedStyle& style, const Style::FilterValue& filterValue, OptionSet<FilterRenderingMode> preferredRenderingModes, OptionSet<FilterRenderingOption> renderingOptions, const GraphicsContext& destinationContext)
+RefPtr<FilterFunction> CSSFilterRenderer::buildFilterFunction(RenderElement* renderer, const Style::ComputedStyle& style, const Style::FilterValue& filterValue, OptionSet<FilterRenderingMode> preferredRenderingModes, OptionSet<FilterRenderingOption> renderingOptions, const GraphicsContext& destinationContext, bool sourceTaintsOrigin)
 {
     return WTF::switchOn(filterValue,
         [&](const Style::FilterReference& filterReference) -> RefPtr<FilterFunction> {
-            return createReferenceFilter(*this, filterReference, renderer, preferredRenderingModes, renderingOptions, destinationContext);
+            return createReferenceFilter(*this, filterReference, renderer, preferredRenderingModes, renderingOptions, destinationContext, sourceTaintsOrigin);
         },
         [&](const Style::BlurFunction& blurFunction) -> RefPtr<FilterFunction> {
             return Style::evaluate<Ref<FilterEffect>>(blurFunction, style);
@@ -209,10 +209,18 @@ RefPtr<FilterFunction> CSSFilterRenderer::buildFilterFunction(RenderElement* ren
 
 bool CSSFilterRenderer::buildFilterFunctions(RenderElement* renderer, const Style::ComputedStyle& style, const Style::Filter& filter, OptionSet<FilterRenderingMode> preferredRenderingModes, OptionSet<FilterRenderingOption> renderingOptions, const GraphicsContext& destinationContext)
 {
+    // Each function takes the output of the previous one as its source graphic.
+    bool sourceTaintsOrigin = false;
+
     for (auto& value : filter) {
-        auto function = buildFilterFunction(renderer, style, value, preferredRenderingModes, renderingOptions, destinationContext);
+        auto function = buildFilterFunction(renderer, style, value, preferredRenderingModes, renderingOptions, destinationContext, sourceTaintsOrigin);
         if (!function)
             continue;
+
+        if (RefPtr svgFilter = dynamicDowncast<SVGFilterRenderer>(*function))
+            sourceTaintsOrigin = svgFilter->resultTaintsOrigin();
+        else if (RefPtr effect = dynamicDowncast<FilterEffect>(*function))
+            sourceTaintsOrigin |= effect->taintsOrigin();
 
         if (m_functions.isEmpty())
             m_functions.append(SourceGraphic::create());

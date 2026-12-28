@@ -39,7 +39,7 @@ class SecurityOrigin;
 
 class SVGFilterRenderer final : public Filter {
 public:
-    static RefPtr<SVGFilterRenderer> create(SVGElement* contextElement, SVGFilterElement&, const FilterGeometry&, OptionSet<FilterRenderingMode>, OptionSet<FilterRenderingOption>, const GraphicsContext& destinationContext, std::optional<RenderingResourceIdentifier> = std::nullopt);
+    static RefPtr<SVGFilterRenderer> create(SVGElement* contextElement, SVGFilterElement&, const FilterGeometry&, OptionSet<FilterRenderingMode>, OptionSet<FilterRenderingOption>, const GraphicsContext& destinationContext, std::optional<RenderingResourceIdentifier> = std::nullopt, bool sourceGraphicTaintsOrigin = false);
     WEBCORE_EXPORT static Ref<SVGFilterRenderer> create(SVGUnitTypes::SVGUnitType primitiveUnits, SVGFilterExpression&&, FilterEffectVector&&, const FilterGeometry&, OptionSet<FilterRenderingMode>, OptionSet<FilterRenderingOption>, std::optional<RenderingResourceIdentifier>);
 
     static bool isIdentity(SVGFilterElement&);
@@ -52,6 +52,9 @@ public:
     const FilterEffectVector& effects() const LIFETIME_BOUND { return m_effects; }
 
     FilterEffectVector effectsOfType(FilterFunction::Type) const final;
+
+    // §16.3: the output of the last primitive is tainted. The primitives are shared, so this is only valid right after create().
+    bool resultTaintsOrigin() const;
 
     WEBCORE_EXPORT FilterResults& ensureResults(NOESCAPE const FilterResultsCreator&);
     void clearEffectResult(FilterEffect&);
@@ -70,7 +73,7 @@ private:
     SVGFilterRenderer(const FilterGeometry&, SVGUnitTypes::SVGUnitType primitiveUnits, OptionSet<FilterRenderingOption>, std::optional<RenderingResourceIdentifier>);
     SVGFilterRenderer(const FilterGeometry&, SVGUnitTypes::SVGUnitType primitiveUnits, SVGFilterExpression&&, FilterEffectVector&&, OptionSet<FilterRenderingOption>, std::optional<RenderingResourceIdentifier>);
 
-    static std::optional<std::tuple<SVGFilterExpression, FilterEffectVector>> buildExpression(SVGElement* contextElement, SVGFilterElement&, const SVGFilterRenderer&, const GraphicsContext& destinationContext);
+    static std::optional<std::tuple<SVGFilterExpression, FilterEffectVector>> buildExpression(SVGElement* contextElement, SVGFilterElement&, const SVGFilterRenderer&, const GraphicsContext& destinationContext, bool sourceGraphicTaintsOrigin);
     void setExpression(SVGFilterExpression&& expression) { m_expression = WTF::move(expression); }
     void setEffects(FilterEffectVector&& effects) { m_effects = WTF::move(effects); }
 

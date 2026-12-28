@@ -91,7 +91,7 @@ protected:
 
     const FilterEffectPlacement& effectPlacement() const LIFETIME_BOUND { return m_effectPlacement; }
 
-    // §16.3: combine self-taint with input taint; also wires §16.4 in2-taint on FEDisplacementMap.
+    // §16.3: combine self-taint with input taint.
     void updateTaintsOrigin(FilterEffect&, const FilterEffectVector& inputs) const;
 
 private:
