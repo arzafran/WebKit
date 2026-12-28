@@ -106,6 +106,7 @@ protected:
     using DecoratingBoxList = Vector<DecoratingBox>;
     void collectDecoratingBoxesForBackgroundPainting(DecoratingBoxList&, const InlineIterator::TextBoxIterator&, const FloatRect& textBoxRect, const TextDecorationPainter::Styles&);
     void collectDecoratingBoxesForForegroundPainting(DecoratingBoxList&, const InlineIterator::TextBoxIterator&, const FloatRect& textBoxRect, const TextDecorationPainter::Styles&);
+    float decoratingBoxWavyPhaseOriginX(const DecoratingBox&) const;
 
     // Applies 'text-decoration-inset' to a decorating box, returning the decoration's adjusted
     // logical origin and inline length. Honors box-decoration-break (via the inline box's closed

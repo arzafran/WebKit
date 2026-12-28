@@ -1167,6 +1167,16 @@ std::pair<FloatPoint, float> TextBoxPainter::insetAdjustedDecorationLocationAndW
     return { boxOrigin, width };
 }
 
+float TextBoxPainter::decoratingBoxWavyPhaseOriginX(const DecoratingBox& decoratingBox) const
+{
+    auto textBox = makeIterator();
+    auto anchorLogicalLeft = decoratingBox.inlineBox->isRootInlineBox()
+        ? (decoratingBox.inlineBox->firstLeafBox() ? decoratingBox.inlineBox->firstLeafBox()->logicalLeft() : textBox->logicalLeft())
+        : decoratingBox.inlineBox->logicalLeft();
+    auto originX = m_paintRect.x() - (textBox->logicalLeft() - anchorLogicalLeft);
+    return roundToDevicePixel(LayoutUnit { originX }, m_renderer->documentState().deviceScaleFactor, !m_visibleContent.textRun.ltr());
+}
+
 void TextBoxPainter::paintBackgroundDecorations(TextDecorationPainter& decorationPainter, const StyledMarkedText& markedText, const FloatRect& textBoxPaintRect)
 {
     if (m_isCombinedText)
@@ -1213,7 +1223,8 @@ void TextBoxPainter::paintBackgroundDecorations(TextDecorationPainter& decoratio
                 overlineOffset(),
                 computedLinethroughCenter(decoratingBox.style.get(), textDecorationThickness),
                 decoratingBox.style->metricsOfPrimaryFont().ascent() + 2.f,
-                wavyStrokeParameters(decoratingBox.style->usedFontSize())
+                wavyStrokeParameters(decoratingBox.style->usedFontSize()),
+                decoratingBoxWavyPhaseOriginX(decoratingBox)
             };
         };
 
@@ -1299,7 +1310,8 @@ void TextBoxPainter::paintForegroundDecorations(TextDecorationPainter& decoratio
             , insetWidth
             , textDecorationThickness
             , linethroughCenter
-            , wavyStrokeParameters(decoratingBox.style->usedFontSize()) }, decoratingBox.textDecorationStyles);
+            , wavyStrokeParameters(decoratingBox.style->usedFontSize())
+            , decoratingBoxWavyPhaseOriginX(decoratingBox) }, decoratingBox.textDecorationStyles);
     }
 
     if (m_isCombinedText)

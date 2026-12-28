@@ -81,6 +81,7 @@ public:
         float linethroughCenter { 0.f };
         float clippingOffset { 0.f };
         WavyStrokeParameters wavyStrokeParameters;
+        float wavyPhaseOriginX { 0.f };
     };
     void paintBackgroundDecorations(const Style::ComputedStyle&, const TextRun&, const BackgroundDecorationGeometry&, Style::TextDecorationLine, const Styles&, float deviceScaleFactor);
 
@@ -90,6 +91,7 @@ public:
         float textDecorationThickness { 0.f };
         float linethroughCenter { 0.f };
         WavyStrokeParameters wavyStrokeParameters;
+        float wavyPhaseOriginX { 0.f };
     };
     void paintForegroundDecorations(const ForegroundDecorationGeometry&, const Styles&);
 

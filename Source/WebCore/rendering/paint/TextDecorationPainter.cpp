@@ -123,33 +123,32 @@ NODELETE static void adjustLineToPixelBoundaries(FloatPoint& p1, FloatPoint& p2,
  *             |-----------|
  *                 step
  */
-static void strokeWavyTextDecoration(GraphicsContext& context, const FloatRect& rect, bool isPrinting, WavyStrokeParameters wavyStrokeParameters, StrokeStyle strokeStyle)
+static void strokeWavyTextDecoration(GraphicsContext& context, const FloatRect& rect, bool isPrinting, WavyStrokeParameters wavyStrokeParameters, StrokeStyle strokeStyle, float phaseOriginX)
 {
     if (rect.isEmpty() || !wavyStrokeParameters.step)
         return;
 
-    // 1. Calculate the endpoints.
-    FloatPoint p1 = rect.minXMinYCorner();
-    FloatPoint p2 = rect.maxXMinYCorner();
-
-    // Extent the wavy line before and after the text so it can cover the whole length.
-    p1.setX(p1.x() - 2 * wavyStrokeParameters.step);
-    p2.setX(p2.x() + 2 * wavyStrokeParameters.step);
+    // 1. Calculate the endpoints, aligning the wave cycle to the decorating box's inline start so
+    // the pattern stays continuous across descendant element boundaries.
+    double period = 2.0 * wavyStrokeParameters.step;
+    double alignedStartX = phaseOriginX + std::floor((rect.x() - period - phaseOriginX) / period) * period;
+    FloatPoint p1 { static_cast<float>(alignedStartX), rect.y() };
+    FloatPoint p2 { rect.maxX() + 2 * wavyStrokeParameters.step, rect.y() };
 
     adjustLineToPixelBoundaries(p1, p2, rect.height(), context.strokeStyle());
 
     ASSERT(p1.y() == p2.y());
-    float x1 = std::min(p1.x(), p2.x());
-    float x2 = std::max(p1.x(), p2.x());
+    double x1 = std::min(p1.x(), p2.x());
+    double x2 = std::max(p1.x(), p2.x());
 
     // Ensure the wavy underline path will not have too many segments.
     static constexpr unsigned maxTextDecorationWaves = 1024;
-    if (wavyStrokeParameters.step < 1 || (x2 - x1) / (2 * wavyStrokeParameters.step) > maxTextDecorationWaves) {
+    if (wavyStrokeParameters.step < 1 || (x2 - x1) / period > maxTextDecorationWaves) {
         context.drawLineForText(rect, isPrinting, false, strokeStyle);
         return;
     }
 
-    // 2. Contruct the wavy underline path.
+    // 2. Construct the wavy underline path.
     float yAxis = p1.y();
     FloatPoint controlPoint1(0, yAxis + wavyStrokeParameters.controlPointDistance);
     FloatPoint controlPoint2(0, yAxis - wavyStrokeParameters.controlPointDistance);
@@ -157,10 +156,10 @@ static void strokeWavyTextDecoration(GraphicsContext& context, const FloatRect& 
     Path path;
     path.moveTo(p1);
 
-    for (double x = x1; x + 2 * wavyStrokeParameters.step <= x2;) {
+    for (double x = x1; x + period <= x2;) {
         controlPoint1.setX(x + wavyStrokeParameters.step);
         controlPoint2.setX(x + wavyStrokeParameters.step);
-        x += 2 * wavyStrokeParameters.step;
+        x += period;
         path.addBezierCurveTo(controlPoint1, controlPoint2, FloatPoint(x, yAxis));
     }
 
@@ -206,7 +205,7 @@ void TextDecorationPainter::paintBackgroundDecorations(const Style::ComputedStyl
         auto paintRect = FloatRect { roundPointToDevicePixels(LayoutPoint { rect.location() }, deviceScaleFactor, textRun.ltr()), rect.size() };
 
         if (underlineStyle == TextDecorationStyle::Wavy)
-            strokeWavyTextDecoration(m_context, paintRect, m_isPrinting, decorationGeometry.wavyStrokeParameters, strokeStyle);
+            strokeWavyTextDecoration(m_context, paintRect, m_isPrinting, decorationGeometry.wavyStrokeParameters, strokeStyle, decorationGeometry.wavyPhaseOriginX);
         else if (decoration == Style::TextDecorationLine::Flag::Underline || decoration == Style::TextDecorationLine::Flag::Overline) {
             if ((style.textDecorationSkipInk() == TextDecorationSkipInk::Auto
                 || style.textDecorationSkipInk() == TextDecorationSkipInk::All)) {
@@ -271,7 +270,7 @@ void TextDecorationPainter::paintBackgroundDecorations(const Style::ComputedStyl
         // which will be painted in paintForegroundDecorations().
         if (shadow && decorationType.hasLineThrough()) {
             auto paintOrigin = roundPointToDevicePixels(LayoutPoint { boxOrigin }, deviceScaleFactor, textRun.ltr());
-            paintLineThrough({ paintOrigin, decorationGeometry.width, decorationGeometry.textDecorationThickness, decorationGeometry.linethroughCenter, decorationGeometry.wavyStrokeParameters }, Color::transparentBlack, decorationStyle);
+            paintLineThrough({ paintOrigin, decorationGeometry.width, decorationGeometry.textDecorationThickness, decorationGeometry.linethroughCenter, decorationGeometry.wavyStrokeParameters, decorationGeometry.wavyPhaseOriginX }, Color::transparentBlack, decorationStyle);
         }
     };
 
@@ -320,7 +319,7 @@ void TextDecorationPainter::paintLineThrough(const ForegroundDecorationGeometry&
     auto strokeStyle = textDecorationStyleToStrokeStyle(style);
 
     if (style == TextDecorationStyle::Wavy)
-        strokeWavyTextDecoration(m_context, rect, m_isPrinting, foregroundDecorationGeometry.wavyStrokeParameters, strokeStyle);
+        strokeWavyTextDecoration(m_context, rect, m_isPrinting, foregroundDecorationGeometry.wavyStrokeParameters, strokeStyle, foregroundDecorationGeometry.wavyPhaseOriginX);
     else
         m_context.drawLineForText(rect, m_isPrinting, style == TextDecorationStyle::Double, strokeStyle);
 }
