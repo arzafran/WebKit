@@ -23,6 +23,7 @@
 
 #include "ContainerNodeInlines.h"
 #include "FEDiffuseLighting.h"
+#include "FEFlood.h"
 #include "NodeName.h"
 #include "RenderElement.h"
 #include "SVGElementTypeHelpers.h"
@@ -87,43 +88,65 @@ void SVGFEDiffuseLightingElement::attributeChanged(const QualifiedName& name, co
 
 bool SVGFEDiffuseLightingElement::setFilterEffectAttribute(FilterEffect& filterEffect, const QualifiedName& attrName)
 {
-    auto& effect = downcast<FEDiffuseLighting>(filterEffect);
-    auto lightElement = [this] {
-        return SVGFELightElement::findLightElement(this);
-    };
+    RefPtr effect = dynamicDowncast<FEDiffuseLighting>(filterEffect);
+    if (!effect)
+        return false;
 
     switch (attrName.nodeName()) {
     case AttributeNames::lighting_colorAttr:
-        return effect.setLightingColor(protect(renderer()->style())->lightingColorResolvingCurrentColorApplyingColorFilter());
+        return effect->setLightingColor(protect(renderer()->style())->lightingColorResolvingCurrentColorApplyingColorFilter());
     case AttributeNames::surfaceScaleAttr:
-        return effect.setSurfaceScale(surfaceScale());
+        return effect->setSurfaceScale(surfaceScale());
     case AttributeNames::diffuseConstantAttr:
-        return effect.setDiffuseConstant(diffuseConstant());
+        return effect->setDiffuseConstant(diffuseConstant());
+    default:
+        break;
+    }
+
+    RefPtr lightElement = SVGFELightElement::findLightElement(this);
+    if (!lightElement)
+        return false;
+
+    switch (attrName.nodeName()) {
     case AttributeNames::azimuthAttr:
-        return effect.lightSource().setAzimuth(lightElement()->azimuth());
+        return effect->lightSource().setAzimuth(lightElement->azimuth());
     case AttributeNames::elevationAttr:
-        return effect.lightSource().setElevation(lightElement()->elevation());
+        return effect->lightSource().setElevation(lightElement->elevation());
     case AttributeNames::xAttr:
-        return effect.lightSource().setX(lightElement()->x());
+        return effect->lightSource().setX(lightElement->x());
     case AttributeNames::yAttr:
-        return effect.lightSource().setY(lightElement()->y());
+        return effect->lightSource().setY(lightElement->y());
     case AttributeNames::zAttr:
-        return effect.lightSource().setZ(lightElement()->z());
+        return effect->lightSource().setZ(lightElement->z());
     case AttributeNames::pointsAtXAttr:
-        return effect.lightSource().setPointsAtX(lightElement()->pointsAtX());
+        return effect->lightSource().setPointsAtX(lightElement->pointsAtX());
     case AttributeNames::pointsAtYAttr:
-        return effect.lightSource().setPointsAtY(lightElement()->pointsAtY());
+        return effect->lightSource().setPointsAtY(lightElement->pointsAtY());
     case AttributeNames::pointsAtZAttr:
-        return effect.lightSource().setPointsAtZ(lightElement()->pointsAtZ());
+        return effect->lightSource().setPointsAtZ(lightElement->pointsAtZ());
     case AttributeNames::specularExponentAttr:
-        return effect.lightSource().setSpecularExponent(lightElement()->specularExponent());
+        return effect->lightSource().setSpecularExponent(lightElement->specularExponent());
     case AttributeNames::limitingConeAngleAttr:
-        return effect.lightSource().setLimitingConeAngle(lightElement()->limitingConeAngle());
+        return effect->lightSource().setLimitingConeAngle(lightElement->limitingConeAngle());
     default:
         break;
     }
     ASSERT_NOT_REACHED();
     return false;
+}
+
+void SVGFEDiffuseLightingElement::childrenChanged(const ChildChange& change)
+{
+    SVGFilterPrimitiveStandardAttributes::childrenChanged(change);
+    InstanceInvalidationGuard guard(*this);
+    markFilterEffectForRebuild();
+}
+
+Vector<AtomString> SVGFEDiffuseLightingElement::filterEffectInputsNames() const
+{
+    if (!SVGFELightElement::findLightElement(this))
+        return { };
+    return { AtomString { in1() } };
 }
 
 void SVGFEDiffuseLightingElement::svgAttributeChanged(const QualifiedName& attrName)
@@ -158,13 +181,16 @@ void SVGFEDiffuseLightingElement::lightElementAttributeChanged(const SVGFELightE
 
 RefPtr<FilterEffect> SVGFEDiffuseLightingElement::createFilterEffect(const FilterEffectVector&, const GraphicsContext&) const
 {
-    RefPtr lightElement = SVGFELightElement::findLightElement(this);
-    if (!lightElement)
-        return nullptr;
-
     CheckedPtr renderer = this->renderer();
     if (!renderer)
         return nullptr;
+
+    RefPtr lightElement = SVGFELightElement::findLightElement(this);
+    if (!lightElement) {
+        // https://drafts.fxtf.org/filter-effects/#feDiffuseLightingElement
+        // Missing light source element renders transparent black instead of dropping the filter.
+        return FEFlood::create(Color::transparentBlack, 1.0f);
+    }
 
     Ref lightSource = lightElement->lightSource();
     return FEDiffuseLighting::create(protect(renderer->style())->lightingColorResolvingCurrentColorApplyingColorFilter(), surfaceScale(), diffuseConstant(), kernelUnitLengthX(), kernelUnitLengthY(), WTF::move(lightSource));

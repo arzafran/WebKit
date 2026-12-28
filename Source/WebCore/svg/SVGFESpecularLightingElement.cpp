@@ -24,6 +24,7 @@
 #include "SVGFESpecularLightingElement.h"
 
 #include "ContainerNodeInlines.h"
+#include "FEFlood.h"
 #include "FESpecularLighting.h"
 #include "NodeName.h"
 #include "RenderElement.h"
@@ -93,43 +94,65 @@ void SVGFESpecularLightingElement::attributeChanged(const QualifiedName& name, c
 
 bool SVGFESpecularLightingElement::setFilterEffectAttribute(FilterEffect& filterEffect, const QualifiedName& attrName)
 {
-    auto& effect = downcast<FESpecularLighting>(filterEffect);
-    auto lightElement = [this] {
-        return SVGFELightElement::findLightElement(this);
-    };
+    RefPtr effect = dynamicDowncast<FESpecularLighting>(filterEffect);
+    if (!effect)
+        return false;
 
     switch (attrName.nodeName()) {
     case AttributeNames::lighting_colorAttr:
-        return effect.setLightingColor(protect(renderer()->style())->lightingColorResolvingCurrentColorApplyingColorFilter());
+        return effect->setLightingColor(protect(renderer()->style())->lightingColorResolvingCurrentColorApplyingColorFilter());
     case AttributeNames::surfaceScaleAttr:
-        return effect.setSurfaceScale(surfaceScale());
+        return effect->setSurfaceScale(surfaceScale());
     case AttributeNames::specularConstantAttr:
-        return effect.setSpecularConstant(specularConstant());
+        return effect->setSpecularConstant(specularConstant());
     case AttributeNames::specularExponentAttr:
-        return effect.setSpecularExponent(specularExponent());
+        return effect->setSpecularExponent(specularExponent());
+    default:
+        break;
+    }
+
+    RefPtr lightElement = SVGFELightElement::findLightElement(this);
+    if (!lightElement)
+        return false;
+
+    switch (attrName.nodeName()) {
     case AttributeNames::azimuthAttr:
-        return effect.lightSource().setAzimuth(lightElement()->azimuth());
+        return effect->lightSource().setAzimuth(lightElement->azimuth());
     case AttributeNames::elevationAttr:
-        return effect.lightSource().setElevation(lightElement()->elevation());
+        return effect->lightSource().setElevation(lightElement->elevation());
     case AttributeNames::xAttr:
-        return effect.lightSource().setX(lightElement()->x());
+        return effect->lightSource().setX(lightElement->x());
     case AttributeNames::yAttr:
-        return effect.lightSource().setY(lightElement()->y());
+        return effect->lightSource().setY(lightElement->y());
     case AttributeNames::zAttr:
-        return effect.lightSource().setZ(lightElement()->z());
+        return effect->lightSource().setZ(lightElement->z());
     case AttributeNames::pointsAtXAttr:
-        return effect.lightSource().setPointsAtX(lightElement()->pointsAtX());
+        return effect->lightSource().setPointsAtX(lightElement->pointsAtX());
     case AttributeNames::pointsAtYAttr:
-        return effect.lightSource().setPointsAtY(lightElement()->pointsAtY());
+        return effect->lightSource().setPointsAtY(lightElement->pointsAtY());
     case AttributeNames::pointsAtZAttr:
-        return effect.lightSource().setPointsAtZ(lightElement()->pointsAtZ());
+        return effect->lightSource().setPointsAtZ(lightElement->pointsAtZ());
     case AttributeNames::limitingConeAngleAttr:
-        return effect.lightSource().setLimitingConeAngle(lightElement()->limitingConeAngle());
+        return effect->lightSource().setLimitingConeAngle(lightElement->limitingConeAngle());
     default:
         break;
     }
     ASSERT_NOT_REACHED();
     return false;
+}
+
+void SVGFESpecularLightingElement::childrenChanged(const ChildChange& change)
+{
+    SVGFilterPrimitiveStandardAttributes::childrenChanged(change);
+    InstanceInvalidationGuard guard(*this);
+    markFilterEffectForRebuild();
+}
+
+Vector<AtomString> SVGFESpecularLightingElement::filterEffectInputsNames() const
+{
+    if (!SVGFELightElement::findLightElement(this))
+        return { };
+    return { AtomString { in1() } };
 }
 
 void SVGFESpecularLightingElement::svgAttributeChanged(const QualifiedName& attrName)
@@ -159,13 +182,16 @@ void SVGFESpecularLightingElement::lightElementAttributeChanged(const SVGFELight
 
 RefPtr<FilterEffect> SVGFESpecularLightingElement::createFilterEffect(const FilterEffectVector&, const GraphicsContext&) const
 {
-    RefPtr lightElement = SVGFELightElement::findLightElement(this);
-    if (!lightElement)
-        return nullptr;
-
     CheckedPtr renderer = this->renderer();
     if (!renderer)
         return nullptr;
+
+    RefPtr lightElement = SVGFELightElement::findLightElement(this);
+    if (!lightElement) {
+        // https://drafts.fxtf.org/filter-effects/#feSpecularLightingElement
+        // Missing light source element renders transparent black instead of dropping the filter.
+        return FEFlood::create(Color::transparentBlack, 1.0f);
+    }
 
     Ref lightSource = lightElement->lightSource();
     return FESpecularLighting::create(protect(renderer->style())->lightingColorResolvingCurrentColorApplyingColorFilter(), surfaceScale(), specularConstant(), specularExponent(), kernelUnitLengthX(), kernelUnitLengthY(), WTF::move(lightSource));
