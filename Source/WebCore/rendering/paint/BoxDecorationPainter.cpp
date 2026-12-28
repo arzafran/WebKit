@@ -285,7 +285,7 @@ static inline bool rendererObscuresBackground(const RenderElement& rootElement)
     if (rootElement.isComposited())
         return false;
 
-    if (rootElement.hasClipPath() && rootElement.isRenderOrLegacyRenderSVGRoot())
+    if (rootElement.hasClipPath())
         return false;
 
     CheckedPtr rendererForBackground = protect(rootElement.view())->rendererForRootBackground();
@@ -338,7 +338,8 @@ void BoxDecorationPainter::paintViewBackground(const RenderView& view)
         CheckedPtr rootBox = dynamicDowncast<RenderBox>(*rootRenderer);
         rootFillsViewport = rootBox && !rootBox->x() && !rootBox->y() && rootBox->borderBoxWidth() >= view.borderBoxWidth() && rootBox->borderBoxHeight() >= view.borderBoxHeight();
         rootObscuresBackground = rendererObscuresBackground(*rootRenderer);
-        shouldPropagateBackgroundPaintingToInitialContainingBlock = !!view.rendererForRootBackground();
+        // A clip-path on the root element also clips the root background, so only the base background is visible outside of it.
+        shouldPropagateBackgroundPaintingToInitialContainingBlock = view.rendererForRootBackground() && !rootRenderer->hasClipPath();
     }
 
     RefPtr page = document->page();
