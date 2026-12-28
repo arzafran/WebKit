@@ -4400,6 +4400,9 @@ bool RenderLayerBacking::isSimpleContainerCompositingLayer(PaintedContentsInfo& 
     if (contentsInfo.paintsBoxDecorations() || contentsInfo.paintsContent())
         return false;
 
+    if (m_owningLayer->shouldPaintWithFilters())
+        return false;
+
     if (renderer().style().backgroundLayers().usedFirst().clip() == FillBox::Text
         || renderer().style().backgroundLayers().usedFirst().clip() == FillBox::BorderAreaText)
         return false;
