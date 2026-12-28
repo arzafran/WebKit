@@ -9,12 +9,17 @@
   <g id="group" transform="translate(1 2)"></g>
 </svg>
 <script>
-const svg = document.getElementById("svg");
-svg.pauseAnimations();
-svg.setCurrentTime(2);
+// The timeline starts just after the load event. Seek past the end of the animations, which stay frozen and are not sampled again.
+promise_setup(async () => {
+    await new Promise(resolve => addEventListener("load", resolve, { once: true }));
+    await new Promise(requestAnimationFrame);
+    const svg = document.getElementById("svg");
+    svg.pauseAnimations();
+    svg.setCurrentTime(2);
+});
 
 function testFrozen(id, change, description) {
-    test(() => {
+    promise_test(async () => {
         const text = document.getElementById(id);
         const item = text.x.animVal.getItem(0);
         assert_equals(item.value, 100, "animVal before the change");
@@ -30,7 +35,7 @@ function testFrozen(id, change, description) {
 testFrozen("attribute", text => text.setAttribute("x", "50"), "setAttribute()");
 testFrozen("dom", text => text.x.baseVal.getItem(0).value = 50, "baseVal item");
 
-test(() => {
+promise_test(async () => {
     const text = document.getElementById("plain");
     const length = text.x.animVal.getItem(0);
     const removedLength = text.x.animVal.getItem(1);
@@ -47,7 +52,7 @@ test(() => {
     assert_equals(text.rotate.animVal.numberOfItems, 3);
 }, "Without an animation, animVal items held by script follow the attribute");
 
-test(() => {
+promise_test(async () => {
     const group = document.getElementById("group");
     const transform = group.transform.animVal.getItem(0);
     const matrix = transform.matrix;
