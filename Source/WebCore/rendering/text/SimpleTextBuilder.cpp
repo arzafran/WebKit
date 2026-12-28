@@ -309,7 +309,7 @@ float SimpleTextBuilder::applySpacing(unsigned characterIndex, GlyphRange glyphR
         float baseWidth = 0;
         for (unsigned i = glyphRange.first; i <= glyphRange.last; ++i)
             baseWidth += width(m_glyphBuffer.advanceAt(i));
-        if (baseWidth)
+        if (baseWidth && !isTabWithTabStops)
             spacing += m_fontCascade.letterSpacing(m_run);
 
         if (TextRenderingPolicies::treatAsSpace(character) && !isTabWithTabStops && (characterIndex || character == noBreakSpace))

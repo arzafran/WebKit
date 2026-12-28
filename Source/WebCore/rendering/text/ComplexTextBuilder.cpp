@@ -220,7 +220,8 @@ ShapedText ComplexTextBuilder::buildFromGlyphRuns(const FontCascade& fontCascade
             if (treatAsSpace)
                 advance.setWidth(spaceWidth);
 
-            if (character == tabCharacter && run.spacing().tabSize) {
+            bool isTabWithTabStops = character == tabCharacter && run.spacing().tabSize;
+            if (isTabWithTabStops) {
                 advance.setWidth(fontCascade.tabWidth(font, *run.spacing().tabSize, run.spacing().xPos + totalAdvance.width()));
                 replaceGlyph(deletedGlyph);
             } else if (isVisibleControlCharacter(character)) {
@@ -247,7 +248,7 @@ ShapedText ComplexTextBuilder::buildFromGlyphRuns(const FontCascade& fontCascade
 
             if (hasExtraSpacing) {
                 // Like the simple path, skip glyphs without an advance.
-                if (advance.width())
+                if (advance.width() && !isTabWithTabStops)
                     advance.expand(fontCascade.letterSpacing(run), 0);
 
                 bool isFirstCharacter = !characterIndex;
@@ -269,7 +270,7 @@ ShapedText ComplexTextBuilder::buildFromGlyphRuns(const FontCascade& fontCascade
                 }
                 advance.expand(expansion.right, 0);
 
-                if (treatAsSpace && (character != tabCharacter || !run.spacing().tabSize) && (characterIndex || character == noBreakSpace))
+                if (treatAsSpace && !isTabWithTabStops && (characterIndex || character == noBreakSpace))
                     advance.expand(fontCascade.wordSpacing(run), 0);
             }
 

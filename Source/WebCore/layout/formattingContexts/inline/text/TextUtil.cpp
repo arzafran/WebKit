@@ -36,6 +36,7 @@
 #include "InlineLineTypes.h"
 #include "InlineTextItem.h"
 #include "Latin1TextIterator.h"
+#include "LayoutContainingBlockChainIterator.h"
 #include "LayoutElementBox.h"
 #include "LayoutInlineTextBox.h"
 #include "StyleComputedStyle+GettersInlines.h"
@@ -58,6 +59,22 @@ InlineLayoutUnit TextUtil::singleSpaceWidth(const FontCascade& fontCascade, Text
     if (std::isnan(width) || std::isinf(width)) [[unlikely]]
         return std::isnan(width) ? 0.0f : maxInlineLayoutUnit();
     return width;
+}
+
+std::optional<TabSize> TextUtil::tabSize(const InlineTextBox& inlineTextBox, const Style::ComputedStyle& style)
+{
+    if (style.collapseWhiteSpace())
+        return std::nullopt;
+
+    auto tabSize = Style::toPlatform(style.tabSize(), style.usedZoomForLength());
+    if (!tabSize.isSpaces() || !inlineTextBox.textAnalysis().mayHavePositionDependentWidth())
+        return tabSize;
+
+    // Numeric tab stops use the space advance of the nearest block container, including spacing.
+    CheckedRef blockStyle = containingBlock(inlineTextBox).style();
+    auto& font = blockStyle->fontCascade();
+    auto spaceWidth = std::max(0.f, font.primaryFont().spaceWidth() + font.letterSpacing() + font.wordSpacing());
+    return TabSize { tabSize.widthInPixels(spaceWidth), LengthValueType };
 }
 
 std::optional<TextDirection> TextUtil::overridingDirection(const InlineTextBox& inlineTextBox)
@@ -102,7 +119,7 @@ InlineLayoutUnit TextUtil::width(const InlineTextBox& inlineTextBox, const FontC
         .directionalOverride = !!forcedDirection,
         .spacing = {
             .xPos = contentLogicalLeft,
-            .tabSize = style->collapseWhiteSpace() ? std::nullopt : std::make_optional(Style::toPlatform(style->tabSize(), style->usedZoomForLength())),
+            .tabSize = tabSize(inlineTextBox, style),
             .textSpacingState = spacingState,
         },
     }, inlineTextBox.textAnalysis(), glyphOverflow);

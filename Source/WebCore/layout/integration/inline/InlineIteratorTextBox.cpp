@@ -31,7 +31,7 @@
 #include "LayoutIntegrationLineLayout.h"
 #include "RenderBoxInlines.h"
 #include "StyleComputedStyle+GettersInlines.h"
-#include "StyleTabSize.h"
+#include "TextUtil.h"
 
 namespace WebCore::InlineIterator {
 
@@ -66,7 +66,7 @@ TextRun TextBox::textRun(TextRunMode mode) const
         .directionalOverride = style->rtlOrdering() == Order::Visual,
         .spacing = {
             .xPos = logicalLeft(),
-            .tabSize = style->collapseWhiteSpace() ? std::nullopt : std::make_optional(Style::toPlatform(style->tabSize(), style->usedZoomForLength())),
+            .tabSize = Layout::TextUtil::tabSize(downcast<Layout::InlineTextBox>(displayBox().layoutBox()), style),
             .expansion = expansion.horizontalExpansion,
             .expansionBehavior = expansion.behavior,
         },

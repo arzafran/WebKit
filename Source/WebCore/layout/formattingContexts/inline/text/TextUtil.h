@@ -28,6 +28,7 @@
 #include <WebCore/Font.h>
 #include <WebCore/InlineItem.h>
 #include <WebCore/LayoutUnits.h>
+#include <WebCore/TabSize.h>
 #include <WebCore/TextSpacing.h>
 #include <wtf/EnumSet.h>
 #include <wtf/Range.h>
@@ -74,6 +75,7 @@ public:
 
     static InlineLayoutUnit trailingWhitespaceWidth(const InlineTextBox&, const FontCascade&, size_t startPosition, size_t endPosition);
     static InlineLayoutUnit singleSpaceWidth(const FontCascade&, TextAnalysis);
+    static std::optional<TabSize> tabSize(const InlineTextBox&, const Style::ComputedStyle&);
 
     using FallbackFontList = SingleThreadWeakHashSet<const Font>;
     enum class IncludeHyphen : bool { No, Yes };
