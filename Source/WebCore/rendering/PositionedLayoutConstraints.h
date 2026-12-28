@@ -106,10 +106,10 @@ private:
     std::pair<bool, bool> containerAllowsInfiniteOverflow() const;
 
     NODELETE bool needsGridAreaAdjustmentBeforeStaticPositioning() const;
-    std::optional<LayoutUnit> remainingSpaceForStaticAlignment(LayoutUnit itemSize) const;
+    bool shouldAlignStaticPositionInGrid() const;
     bool shouldAlignStaticPositionInInlineAxis() const;
     WritingMode staticPositionContainingBlockWritingMode() const;
-    void resolveAutoInsetsFromAlignment(LayoutUnit staticDistance);
+    void resolveAutoInsetsFromAlignment(LayoutUnit staticDistance, LogicalBoxAxis alignmentAxis);
     void computeStaticPosition();
     LayoutUnit computedBlockStaticDistance() const;
 
@@ -138,9 +138,6 @@ private:
     UsedInsetEdge m_insetAfter;
     bool m_useStaticPosition { false };
     bool m_insetModifiedContainingRangeWasNegative { false };
-#if ASSERT_ENABLED
-    mutable bool m_isEligibleForStaticRangeAlignment { false };
-#endif
 };
 
 inline bool PositionedLayoutConstraints::isOpposing() const
