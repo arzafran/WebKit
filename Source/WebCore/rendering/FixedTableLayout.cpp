@@ -152,6 +152,15 @@ float FixedTableLayout::calcWidthArray()
         // RenderBox::computeLogicalWidthInFragmentUsing to compute the width.
         if (auto fixedLogicalWidth = logicalWidth.tryFixed(); fixedLogicalWidth && fixedLogicalWidth->isPositive()) {
             fixedBorderBoxLogicalWidth = cell->adjustBorderBoxLogicalWidthForBoxSizing(logicalWidth, LayoutUnit { fixedLogicalWidth->resolveZoom(cell->style().usedZoomForLength()) }, 0_lu);
+            // The cell spans the spacing between effective columns, which the table adds separately.
+            if (span > 1 && m_table->hBorderSpacing()) {
+                unsigned remainingSpan = span;
+                for (unsigned column = currentColumn; column < nEffCols && remainingSpan > m_table->spanOfEffCol(column); ++column) {
+                    remainingSpan -= m_table->spanOfEffCol(column);
+                    fixedBorderBoxLogicalWidth -= m_table->hBorderSpacing().toFloat();
+                }
+                fixedBorderBoxLogicalWidth = std::max(0.f, fixedBorderBoxLogicalWidth);
+            }
             logicalWidth = Style::PreferredSize::Fixed { fixedBorderBoxLogicalWidth };
         } else if (logicalWidth.isCalculated())
             logicalWidth = CSS::Keyword::Auto { };
