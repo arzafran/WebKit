@@ -683,8 +683,12 @@ void SVGElement::animatorWillBeDeleted(const QualifiedName& attributeName)
 
 std::optional<Style::UnadjustedStyle> SVGElement::resolveCustomStyle(const Style::ResolutionContext& resolutionContext, const Style::ComputedStyle*)
 {
-    // If the element is in a <use> tree we get the style from the definition tree.
     if (RefPtr styleElement = this->correspondingElement()) {
+        // Match the defining tree's rules against the instance and its shadow tree ancestors.
+        // External documents and the synthetic <g> and <svg> replacements need the original element.
+        if (&styleElement->document() == &document() && styleElement->localName() == localName())
+            return protect(styleElement->styleResolver())->unadjustedStyleForElement(*this, resolutionContext);
+
         auto styleElementResolutionContext = resolutionContext;
         // Can't use the state since we are going to another part of the tree.
         styleElementResolutionContext.selectorMatchingState = nullptr;
