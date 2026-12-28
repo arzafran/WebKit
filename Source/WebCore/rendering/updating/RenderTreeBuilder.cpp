@@ -483,6 +483,14 @@ void RenderTreeBuilder::attachToRenderElement(RenderElement& parent, RenderPtr<R
     parent.didAttachChild(newChild, beforeChild);
 }
 
+static RenderElement* listItemCounterParticipant(RenderObject& child)
+{
+    auto* renderer = dynamicDowncast<RenderElement>(child);
+    if (!renderer || (!is<RenderListItem>(*renderer) && !renderer->style().usedCounterDirectives().map.contains("list-item"_s)))
+        return nullptr;
+    return renderer;
+}
+
 void RenderTreeBuilder::attachToRenderElementInternal(RenderElement& parent, RenderPtr<RenderObject> child, RenderObject* beforeChild)
 {
     RELEASE_ASSERT_WITH_MESSAGE(!parent.view().frameView().layoutContext().layoutState(), "Layout must not mutate render tree");
@@ -515,8 +523,8 @@ void RenderTreeBuilder::attachToRenderElementInternal(RenderElement& parent, Ren
         newChild->initializeFragmentedFlowStateOnInsertion();
         if (CheckedPtr fragmentedFlow = dynamicDowncast<RenderMultiColumnFlow>(newChild->enclosingFragmentedFlow()))
             multiColumnBuilder().multiColumnDescendantInserted(*fragmentedFlow, *newChild);
-        if (CheckedPtr listItemRenderer = dynamicDowncast<RenderListItem>(*newChild)) {
-            for (auto& listItem : listItemRenderer->updateListMarkerNumbers())
+        if (CheckedPtr renderer = listItemCounterParticipant(*newChild)) {
+            for (auto& listItem : RenderListItem::updateListMarkerNumbers(*renderer))
                 addListItemNeedingMarkerUpdate(listItem);
         }
         // Skip this until a renderer has counter nodes, as the first counter placed creates them for every renderer before it.
@@ -1086,8 +1094,8 @@ RenderPtr<RenderObject> RenderTreeBuilder::detachFromRenderElement(RenderElement
     if (child.everHadLayout())
         resetRendererStateOnDetach(parent, child, willBeDestroyed);
 
-    if (CheckedPtr listItemRenderer = dynamicDowncast<RenderListItem>(child); listItemRenderer && child.everHadLayout() && m_internalMovesType == IsInternalMove::No) {
-        for (auto& listItem : listItemRenderer->updateListMarkerNumbers())
+    if (CheckedPtr renderer = listItemCounterParticipant(child); renderer && child.everHadLayout() && m_internalMovesType == IsInternalMove::No) {
+        for (auto& listItem : RenderListItem::updateListMarkerNumbers(*renderer))
             addListItemNeedingMarkerUpdate(listItem);
     }
 

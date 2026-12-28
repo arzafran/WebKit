@@ -414,8 +414,12 @@ void StyleChangeInvalidation::invalidateEnclosingScrollContainerAfterChange(cons
 void StyleChangeInvalidation::invalidateCountersAndQuotesAfterChange(const Style::ComputedStyle& oldStyle)
 {
     auto updateCounters = [&] {
-        if (m_diff == Style::DifferenceResult::Layout && m_renderer->parent())
-            RenderCounter::rendererStyleChanged(m_renderer, oldStyle, protect(m_renderer->style()));
+        if (m_diff != Style::DifferenceResult::Layout || !m_renderer->parent())
+            return;
+        CheckedRef newStyle = m_renderer->style();
+        if (oldStyle.usedCounterDirectives().map.get("list-item"_s) != newStyle->usedCounterDirectives().map.get("list-item"_s))
+            RenderListItem::usedCounterDirectivesChanged(m_renderer);
+        RenderCounter::rendererStyleChanged(m_renderer, oldStyle, newStyle);
     };
     updateCounters();
 
@@ -1767,15 +1771,12 @@ void StyleChangeInvalidation::invalidateAsGridFormattingContextRootAfterChange(c
         grid->setNeedsItemPlacement(subgridDidChange);
 }
 
-void StyleChangeInvalidation::invalidateAsListItemAfterChange(const Style::ComputedStyle& oldStyle)
+void StyleChangeInvalidation::invalidateAsListItemAfterChange(const Style::ComputedStyle&)
 {
     ASSERT(isListItem(m_renderer));
     if (m_diff != Style::DifferenceResult::Layout)
         return;
     CheckedRef listItem = downcast<RenderListItem>(m_renderer);
-    CheckedRef newStyle = listItem->style();
-    if (oldStyle.usedCounterDirectives().map.get("list-item"_s) != newStyle->usedCounterDirectives().map.get("list-item"_s))
-        listItem->usedCounterDirectivesChanged();
     if (listItem->outsideMarkerPosition())
         listItem->invalidateOutsideMarkerContainer();
 }

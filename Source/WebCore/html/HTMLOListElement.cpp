@@ -88,9 +88,9 @@ void HTMLOListElement::attributeChanged(const QualifiedName& name, const AtomStr
 {
     switch (name.nodeName()) {
     case AttributeNames::startAttr: {
-        int oldStart = start();
+        auto oldStart = m_start;
         m_start = optionalValue(parseHTMLInteger(newValue));
-        if (oldStart == start())
+        if (oldStart == m_start)
             return;
         RenderListItem::updateItemValuesForOrderedList(*this);
         break;

@@ -147,32 +147,20 @@ static CheckedPtr<RenderElement> nextInPreOrder(const RenderElement& renderer, c
     return nullptr;
 }
 
-static CounterDirectives listItemCounterDirectives(RenderElement& renderer)
+static void applyImplicitListItemDirectives(RenderElement& renderer, CounterDirectives& directives)
 {
     if (auto* item = dynamicDowncast<RenderListItem>(renderer)) {
-        return {
-            .resetValue = std::nullopt,
-            .incrementValue = item->isInReversedOrderedList() ? -1 : 1,
-            .setValue = std::nullopt
-        };
+        if (!directives.incrementValue)
+            directives.incrementValue = item->isInReversedOrderedList() ? -1 : 1;
+        return;
     }
-    if (RefPtr element = renderer.element()) {
-        if (RefPtr list = dynamicDowncast<HTMLOListElement>(*element)) {
-            auto resetValue = (list->isReversed() && !list->hasExplicitStart()) ? RenderListItem::startForReversedOrderedList(*list) : list->start();
-            return {
-                .resetValue = resetValue,
-                .incrementValue = list->isReversed() ? 1 : -1,
-                .setValue = std::nullopt
-            };
-        }
-        if (isHTMLListElement(*element))
-            return {
-                .resetValue = 0,
-                .incrementValue = std::nullopt,
-                .setValue = std::nullopt
-            };
-    }
-    return { };
+    RefPtr element = renderer.element();
+    if (directives.resetValue || !element)
+        return;
+    if (RefPtr list = dynamicDowncast<HTMLOListElement>(*element))
+        directives.resetValue = RenderListItem::counterResetForOrderedList(*list);
+    else if (isHTMLListElement(*element))
+        directives.resetValue = 0;
 }
 
 struct CounterPlan {
@@ -197,15 +185,8 @@ static std::optional<CounterPlan> planCounter(RenderElement& renderer, const Ato
 
     auto directives = style->usedCounterDirectives().map.get(identifier);
 
-    if (identifier == "list-item"_s) {
-        auto itemDirectives = listItemCounterDirectives(renderer);
-        if (!directives.resetValue)
-            directives.resetValue = itemDirectives.resetValue;
-        if (!directives.incrementValue)
-            directives.incrementValue = itemDirectives.incrementValue;
-        if (!directives.setValue)
-            directives.setValue = itemDirectives.setValue;
-    }
+    if (identifier == "list-item"_s)
+        applyImplicitListItemDirectives(renderer, directives);
 
     OptionSet<CounterNode::Type> type;
 

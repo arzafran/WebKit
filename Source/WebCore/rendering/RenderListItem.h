@@ -55,16 +55,16 @@ public:
     int value() const;
     void updateValue();
     void invalidateOutsideMarkerContainer();
-    void usedCounterDirectivesChanged();
+    static void usedCounterDirectivesChanged(RenderElement&);
 
     WEBCORE_EXPORT String markerText(ListMarkerIncludeSuffix = ListMarkerIncludeSuffix::Yes) const;
     static String markerText(const RenderObject& marker, ListMarkerIncludeSuffix = ListMarkerIncludeSuffix::Yes);
 
-    Vector<CheckedRef<RenderListItem>> updateListMarkerNumbers();
+    static Vector<CheckedRef<RenderListItem>> updateListMarkerNumbers(RenderElement&);
 
-    static void updateItemValuesForOrderedList(const HTMLOListElement&);
+    static void updateItemValuesForOrderedList(HTMLOListElement&);
     static unsigned itemCountForOrderedList(const HTMLOListElement&);
-    static int startForReversedOrderedList(const HTMLOListElement&);
+    static int counterResetForOrderedList(const HTMLOListElement&);
 
     UniqueRef<Style::ComputedStyle> computeMarkerStyle() const;
 

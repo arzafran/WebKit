@@ -43,6 +43,7 @@
 #include "RenderBoxInlines.h"
 #include "RenderBoxModelObjectInlines.h"
 #include "RenderChildIterator.h"
+#include "RenderCounter.h"
 #include "RenderDescendantIterator.h"
 #include "RenderElementStyleInlines.h"
 #include "RenderImage.h"
@@ -62,6 +63,8 @@
 #include "StyleListStyleType.h"
 #include "TextUtil.h"
 #include "UnicodeBidi.h"
+#include <wtf/CheckedArithmetic.h>
+#include <wtf/SaturatingArithmetic.h>
 #include <wtf/ScopedLambda.h>
 #include <wtf/StackStats.h>
 #include <wtf/StdLibExtras.h>
@@ -229,14 +232,24 @@ bool isHTMLListElement(const Node& node)
     return isAnyOf<HTMLUListElement, HTMLOListElement>(node);
 }
 
-// Returns the enclosing list with respect to the DOM order.
-static Element* enclosingList(const RenderListItem& listItem)
+static bool resetsListItemCounter(const Element& element)
 {
-    SUPPRESS_UNCOUNTED_LOCAL auto* element = listItem.element();
+    if (isHTMLListElement(element))
+        return true;
+    CheckedPtr renderer = element.renderer();
+    return renderer && renderer->style().usedCounterDirectives().map.get("list-item"_s).resetValue.has_value();
+}
+
+// Returns the enclosing list with respect to the DOM order.
+static Element* enclosingList(const RenderElement& renderer)
+{
+    SUPPRESS_UNCOUNTED_LOCAL auto* element = renderer.element();
+    if (!element)
+        return nullptr;
     SUPPRESS_UNCOUNTED_LOCAL auto* pseudoElement = dynamicDowncast<PseudoElement>(element);
     SUPPRESS_UNCOUNTED_LOCAL auto* parent = pseudoElement ? pseudoElement->hostElement() : element->parentElement();
     for (SUPPRESS_UNCOUNTED_LOCAL auto* ancestor = parent; ancestor; ancestor = ancestor->parentElement()) {
-        if (isHTMLListElement(*ancestor) || (ancestor->renderer() && ancestor->renderer()->shouldApplyStyleContainment()))
+        if (resetsListItemCounter(*ancestor) || (ancestor->renderer() && ancestor->renderer()->shouldApplyStyleContainment()))
             return ancestor;
     }
 
@@ -246,7 +259,7 @@ static Element* enclosingList(const RenderListItem& listItem)
     return parent;
 }
 
-static CheckedPtr<RenderListItem> nextListItemHelper(const Element& list, const Element& element)
+static CheckedPtr<RenderElement> nextListItemCounter(const Element& list, const Element& element)
 {
     RefPtr current = &element;
     auto advance = [&] {
@@ -257,29 +270,40 @@ static CheckedPtr<RenderListItem> nextListItemHelper(const Element& list, const 
     };
     advance();
     while (current) {
-        CheckedPtr item = dynamicDowncast<RenderListItem>(current->renderer());
-        if (!item) {
+        CheckedPtr renderer = current->renderer();
+        if (!renderer) {
             advance();
             continue;
         }
-        RefPtr otherList = enclosingList(*item);
-        if (!otherList) {
-            advance();
-            continue;
+        if (!is<RenderListItem>(*renderer)) {
+            auto directives = renderer->style().usedCounterDirectives().map.get("list-item"_s);
+            if (isHTMLListElement(*current) || directives.resetValue) {
+                current = ElementTraversal::nextIncludingPseudoSkippingChildren(*current, &list);
+                continue;
+            }
+            if (!directives.incrementValue && !directives.setValue) {
+                advance();
+                continue;
+            }
         }
-
-        // This item is part of our current list, so it's what we're looking for.
-        if (&list == otherList)
-            return item;
-
-        // We found ourself inside another list; skip the rest of its contents.
+        if (enclosingList(*renderer) == &list)
+            return renderer;
         current = ElementTraversal::nextIncludingPseudoSkippingChildren(*current, &list);
     }
 
     return nullptr;
 }
 
-static inline CheckedPtr<RenderListItem> nextListItem(const Element& list, const RenderListItem& item)
+static CheckedPtr<RenderListItem> nextListItemHelper(const Element& list, const Element& element)
+{
+    for (CheckedPtr renderer = nextListItemCounter(list, element); renderer; renderer = nextListItemCounter(list, protect(*renderer->element()))) {
+        if (CheckedPtr item = dynamicDowncast<RenderListItem>(*renderer))
+            return item;
+    }
+    return nullptr;
+}
+
+static inline CheckedPtr<RenderListItem> nextListItem(const Element& list, const RenderElement& item)
 {
     return nextListItemHelper(list, protect(*item.element()));
 }
@@ -289,14 +313,14 @@ static inline CheckedPtr<RenderListItem> firstListItem(const Element& list)
     return nextListItemHelper(list, list);
 }
 
-static CheckedPtr<RenderListItem> previousListItem(const Element& list, const RenderListItem& item)
+static CheckedPtr<RenderListItem> previousListItem(const Element& list, const RenderElement& item)
 {
     RefPtr current = item.element();
     auto advance = [&] {
         current = ElementTraversal::previousIncludingPseudo(*current, &list);
     };
     advance();
-    while (current) {
+    while (current && current != &list) {
         CheckedPtr item = dynamicDowncast<RenderListItem>(current->renderer());
         if (!item) {
             advance();
@@ -320,8 +344,19 @@ static CheckedPtr<RenderListItem> previousListItem(const Element& list, const Re
     return nullptr;
 }
 
-void RenderListItem::updateItemValuesForOrderedList(const HTMLOListElement& list)
+static bool invalidateListItemCounter(const Element& list)
 {
+    CheckedPtr renderer = list.renderer();
+    if (!renderer || !renderer->hasCounterNodeMap())
+        return false;
+    RenderCounter::destroyCounterNode(*renderer, "list-item"_s);
+    return true;
+}
+
+void RenderListItem::updateItemValuesForOrderedList(HTMLOListElement& list)
+{
+    if (invalidateListItemCounter(list))
+        list.invalidateRendererState();
     for (CheckedPtr listItem = firstListItem(list); listItem; listItem = nextListItem(list, *listItem))
         listItem->updateValueAndMarkerContent();
 }
@@ -334,74 +369,82 @@ unsigned RenderListItem::itemCountForOrderedList(const HTMLOListElement& list)
     return itemCount;
 }
 
-int RenderListItem::startForReversedOrderedList(const HTMLOListElement& list)
+int RenderListItem::counterResetForOrderedList(const HTMLOListElement& list)
 {
-    ASSERT(list.isReversed() && !list.hasExplicitStart());
-    size_t itemsBefore = 0;
-    for (CheckedPtr item = firstListItem(list); item; item = nextListItem(list, *item)) {
-        auto directives = item->style().usedCounterDirectives().map.get("list-item"_s);
-        if (directives.setValue)
-            return itemsBefore + *directives.setValue;
-        ++itemsBefore;
+    if (!list.isReversed() || list.hasExplicitStart())
+        return saturatingDifference(list.start(), list.isReversed() ? -1 : 1);
+
+    // https://drafts.csswg.org/css-lists-3/#instantiating-counters
+    int64_t initialValue = 0;
+    int lastIncrement = 0;
+    for (CheckedPtr renderer = list.renderer(); renderer; renderer = nextListItemCounter(list, protect(*renderer->element()))) {
+        auto directives = renderer->style().usedCounterDirectives().map.get("list-item"_s);
+        if (directives.resetValue)
+            continue;
+        int increment = directives.incrementValue.value_or(is<RenderListItem>(*renderer) ? -1 : 0);
+        if (increment)
+            lastIncrement = increment;
+        if (directives.setValue) {
+            initialValue += *directives.setValue;
+            break;
+        }
+        initialValue -= increment;
     }
-    return list.start();
+    return clampTo<int>(initialValue - lastIncrement);
+}
+
+static bool usesReversedCounter(const HTMLOListElement& list)
+{
+    if (!list.isReversed())
+        return false;
+    CheckedPtr renderer = list.renderer();
+    return !renderer || !renderer->style().usedCounterDirectives().map.get("list-item"_s).resetValue;
 }
 
 void RenderListItem::updateValueNow() const
 {
     RefPtr list = enclosingList(*this);
     RefPtr orderedList = dynamicDowncast<HTMLOListElement>(list);
+    int defaultIncrement = orderedList && usesReversedCounter(*orderedList) ? -1 : 1;
 
-    // The start item is either the closest item before this one in the list that already has a value,
-    // or the first item in the list if none have before this have values yet.
-    // FIXME: This should skip over items with counter-reset.
-    auto* startItem = this;
-    if (list) {
-        CheckedPtr item = this;
-        while ((item = previousListItem(*list, *item))) {
-            startItem = item;
-            if (item->m_value)
-                break;
-        }
-    }
-
-    int defaultIncrement = orderedList && orderedList->isReversed() ? -1 : 1;
-    auto valueForItem = [&](int previousValue, CounterDirectives& directives) {
+    auto valueAfter = [](int value, const CounterDirectives& directives, int implicitIncrement) {
         if (directives.setValue)
             return *directives.setValue;
-        int increment = directives.incrementValue.value_or(defaultIncrement);
-        if (directives.resetValue)
-            return *directives.resetValue + increment;
-        return previousValue + increment;
+        return WTF::sumIfNoOverflowOrFirstValue(directives.resetValue.value_or(value), directives.incrementValue.value_or(implicitIncrement));
     };
 
-    auto& startValue = startItem->m_value;
-    if (!startValue) {
-        // Take in account enclosing list counter-reset.
-        // FIXME: This can be a lot more simple when lists use presentational hints.
-        if (list && list->renderer()) {
-            auto listDirectives = list->renderer()->style().usedCounterDirectives().map.get("list-item"_s);
-            if (listDirectives.resetValue)
-                startValue = *listDirectives.resetValue;
-            else if (orderedList && orderedList->isReversed() && !orderedList->hasExplicitStart())
-                startValue = startForReversedOrderedList(*orderedList) - defaultIncrement;
-            else
-                startValue = orderedList ? orderedList->start() - defaultIncrement : 0;
-        }
-        auto directives = startItem->style().usedCounterDirectives().map.get("list-item"_s);
-        startValue = valueForItem(startValue.value_or(0), directives);
+    if (!list) {
+        m_value = valueAfter(0, style().usedCounterDirectives().map.get("list-item"_s), defaultIncrement);
+        return;
     }
 
-    int value = *startValue;
+    // Start at the closest preceding item with a cached value, or at the list's reset.
+    CheckedPtr<const RenderListItem> previous = this;
+    while ((previous = previousListItem(*list, *previous))) {
+        // The value of an item that resets the counter belongs to its own nested counter.
+        if (previous->m_value && !previous->style().usedCounterDirectives().map.get("list-item"_s).resetValue)
+            break;
+    }
+    int value = 0;
+    if (previous)
+        value = *previous->m_value;
+    else if (CheckedPtr renderer = list->renderer()) {
+        auto directives = renderer->style().usedCounterDirectives().map.get("list-item"_s);
+        if (orderedList && !directives.resetValue)
+            directives.resetValue = counterResetForOrderedList(*orderedList);
+        value = valueAfter(0, directives, 0);
+    }
 
-    for (CheckedPtr item = startItem; item != this; ) {
-        item = nextListItem(*list, *item);
-        auto directives = item->style().usedCounterDirectives().map.get("list-item"_s);
-        item->m_value = valueForItem(value, directives);
-        // counter-reset creates a new nested counter, so it should not be counted towards the current counter.
+    RefPtr start = previous ? previous->element() : list.get();
+    for (CheckedPtr renderer = nextListItemCounter(*list, *start); renderer && renderer != this; renderer = nextListItemCounter(*list, protect(*renderer->element()))) {
+        auto directives = renderer->style().usedCounterDirectives().map.get("list-item"_s);
+        int newValue = valueAfter(value, directives, is<RenderListItem>(*renderer) ? defaultIncrement : 0);
+        if (CheckedPtr item = dynamicDowncast<RenderListItem>(*renderer))
+            item->m_value = newValue;
         if (!directives.resetValue)
-            value = *item->m_value;
+            value = newValue;
     }
+    m_value = valueAfter(value, style().usedCounterDirectives().map.get("list-item"_s), defaultIncrement);
 }
 
 void RenderListItem::updateValue()
@@ -726,48 +769,72 @@ String RenderListItem::markerText(const RenderObject& marker, ListMarkerIncludeS
     return listItem ? listItem->markerText(includeSuffix) : String();
 }
 
-void RenderListItem::usedCounterDirectivesChanged()
+static bool hasAutomaticReversedStart(const Element& list)
 {
-    if (CheckedPtr marker = outsideMarker())
-        marker->setNeedsLayoutAndInvalidateContentLogicalWidths();
+    RefPtr orderedList = dynamicDowncast<HTMLOListElement>(list);
+    return orderedList && !orderedList->hasExplicitStart() && usesReversedCounter(*orderedList);
+}
 
-    updateValueAndMarkerContent();
-    RefPtr list = enclosingList(*this);
+void RenderListItem::usedCounterDirectivesChanged(RenderElement& renderer)
+{
+    RefPtr element = renderer.element();
+    if (!element)
+        return;
+    auto updateList = [](const Element& list) {
+        invalidateListItemCounter(list);
+        for (CheckedPtr item = firstListItem(list); item; item = nextListItem(list, *item))
+            item->updateValueAndMarkerContent();
+    };
+    if (resetsListItemCounter(*element)) {
+        updateList(*element);
+        if (isHTMLListElement(*element))
+            return;
+    }
+    RefPtr list = enclosingList(renderer);
+    if (list && hasAutomaticReversedStart(*list)) {
+        updateList(*list);
+        return;
+    }
+    if (CheckedPtr item = dynamicDowncast<RenderListItem>(renderer))
+        item->updateValueAndMarkerContent();
     if (!list)
         return;
-    CheckedPtr item = this;
-    while ((item = nextListItem(*list, *item)))
+    for (CheckedPtr item = nextListItem(*list, renderer); item; item = nextListItem(*list, *item))
         item->updateValueAndMarkerContent();
 }
 
-Vector<CheckedRef<RenderListItem>> RenderListItem::updateListMarkerNumbers()
+Vector<CheckedRef<RenderListItem>> RenderListItem::updateListMarkerNumbers(RenderElement& renderer)
 {
-    RefPtr list = enclosingList(*this);
+    RefPtr list = enclosingList(renderer);
     if (!list)
         return { };
 
-    bool isInReversedOrderedList = false;
-    if (auto* orderedList = dynamicDowncast<HTMLOListElement>(*list)) {
+    if (auto* orderedList = dynamicDowncast<HTMLOListElement>(*list))
         orderedList->itemCountChanged();
-        isInReversedOrderedList = orderedList->isReversed();
-    }
 
-    // If an item has been marked for update before, we know that all following items have, too.
-    // This gives us the opportunity to stop and avoid marking the same nodes again.
+    // The builder queues every marker when creating the list.
+    if (list->renderer() && !list->renderer()->everHadLayout())
+        return { };
+
     Vector<CheckedRef<RenderListItem>> itemsNeedingMarkerUpdate;
-    CheckedPtr item = this;
-    auto subsequentListItem = isInReversedOrderedList ? previousListItem : nextListItem;
-    while ((item = subsequentListItem(*list, *item)) && item->m_value) {
-        item->updateValue();
-        itemsNeedingMarkerUpdate.append(*item);
+    auto invalidate = [&](auto adjacentItem) {
+        for (CheckedPtr item = adjacentItem(*list, renderer); item && item->m_value; item = adjacentItem(*list, *item)) {
+            item->updateValue();
+            itemsNeedingMarkerUpdate.append(*item);
+        }
+    };
+    if (hasAutomaticReversedStart(*list)) {
+        invalidateListItemCounter(*list);
+        invalidate(previousListItem);
     }
+    invalidate(nextListItem);
     return itemsNeedingMarkerUpdate;
 }
 
 bool RenderListItem::isInReversedOrderedList() const
 {
     RefPtr list = dynamicDowncast<HTMLOListElement>(enclosingList(*this));
-    return list && list->isReversed();
+    return list && usesReversedCounter(*list);
 }
 
 void RenderListItem::placeOutsideMarker(RenderBlockFlow& marker)
