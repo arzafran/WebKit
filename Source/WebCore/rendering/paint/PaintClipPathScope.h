@@ -64,13 +64,13 @@ public:
 
     bool needsMaskClipping() const { return m_needsMaskClipping; }
 
-    static std::pair<Path, WindRule> computeClipPath(const RenderLayerModelObject&, const LayoutSize& offsetFromRoot, const LayoutRect& rootRelativeBoundsForNonBoxes);
-    static FloatRect referenceBoxRectForClipPath(const RenderLayerModelObject&, CSSBoxType, const LayoutSize& offsetFromRoot, const LayoutRect& rootRelativeBounds);
+    static std::pair<Path, WindRule> computeClipPath(const RenderLayerModelObject&, const LayoutSize& offsetFromRoot);
+    static FloatRect referenceBoxRectForClipPath(const RenderLayerModelObject&, CSSBoxType, const LayoutSize& offsetFromRoot);
 
 private:
     // Applies one kind of clip-path. The constructor picks which based on the renderer's clip-path.
-    void applyBasicShapeOrBoxClip(GraphicsContext&, RenderLayerModelObject&, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, const LayoutRect& clippedContentBounds, bool isCollectingEventRegion, CoordinateMode);
-    void applySVGResourceClip(GraphicsContext&, RenderLayerModelObject&, RenderSVGResourceClipper&, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, const LayoutRect& clippedContentBounds, CoordinateMode);
+    void applyBasicShapeOrBoxClip(GraphicsContext&, RenderLayerModelObject&, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, bool isCollectingEventRegion, CoordinateMode);
+    void applySVGResourceClip(GraphicsContext&, RenderLayerModelObject&, RenderSVGResourceClipper&, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, CoordinateMode);
     void applyLegacySVGResourceClip(GraphicsContext&, RenderLayerModelObject&, LegacyRenderSVGResourceClipper&, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, const LayoutRect& clippedContentBounds);
     void saveContextStateIfNeeded();
 

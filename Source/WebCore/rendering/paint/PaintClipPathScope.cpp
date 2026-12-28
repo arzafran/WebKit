@@ -27,8 +27,10 @@
 #include "PaintClipPathScope.h"
 
 #include "BoxLayoutShape.h"
+#include "InlineIteratorInlineBox.h"
 #include "LegacyRenderSVGResourceClipper.h"
 #include "RenderBox.h"
+#include "RenderBoxModelObjectInlines.h"
 #include "RenderLayerModelObject.h"
 #include "RenderObjectDocument.h"
 #include "RenderObjectInlines.h"
@@ -49,9 +51,9 @@ ClipPathScope::ClipPathScope(GraphicsContext& context, RegionContext* regionCont
     ASSERT(!WTF::holdsAlternative<CSS::Keyword::None>(clipPathStyle));
 
     if (WTF::holdsAlternative<Style::BasicShapePath>(clipPathStyle) || (WTF::holdsAlternative<Style::BoxPath>(clipPathStyle) && renderer.isRenderBox()))
-        applyBasicShapeOrBoxClip(context, renderer, offsetFromRoot, subpixelOffset, clippedContentBounds, isCollectingEventRegion, mode);
+        applyBasicShapeOrBoxClip(context, renderer, offsetFromRoot, subpixelOffset, isCollectingEventRegion, mode);
     else if (CheckedPtr svgClipper = renderer.svgClipperResourceFromStyle())
-        applySVGResourceClip(context, renderer, *svgClipper, offsetFromRoot, subpixelOffset, clippedContentBounds, mode);
+        applySVGResourceClip(context, renderer, *svgClipper, offsetFromRoot, subpixelOffset, mode);
     else if (CheckedPtr legacyClipper = renderer.legacySVGClipperResourceFromStyle())
         applyLegacySVGResourceClip(context, renderer, *legacyClipper, offsetFromRoot, subpixelOffset, clippedContentBounds);
 }
@@ -62,27 +64,70 @@ void ClipPathScope::saveContextStateIfNeeded()
         m_clipSaver.save();
 }
 
-FloatRect ClipPathScope::referenceBoxRectForClipPath(const RenderLayerModelObject& renderer, CSSBoxType boxType, const LayoutSize& offsetFromRoot, const LayoutRect& rootRelativeBounds)
+// The reference box of an inline box that is split into several fragments is the one of its first fragment,
+// see https://github.com/w3c/csswg-drafts/issues/6383.
+static LayoutRect inlineBoxReferenceBoxRect(const RenderBoxModelObject& renderer, CSSBoxType boxType)
 {
-    bool isReferenceBox = renderer.isSVGLayerAwareRenderer() ? true : renderer.isRenderBox();
+    ASSERT(renderer.isInlineBox());
 
-    // FIXME: Support different reference boxes for inline content.
-    // https://bugs.webkit.org/show_bug.cgi?id=129047
-    if (!isReferenceBox)
-        return rootRelativeBounds;
+    auto firstFragment = InlineIterator::lineLeftmostInlineBoxFor(renderer);
+    if (!firstFragment)
+        return { };
 
-    auto referenceBoxRect = renderer.referenceBoxRect(boxType);
+    auto closedEdges = firstFragment->closedEdges();
+    auto edgesOfFirstFragment = [&](LayoutUnit top, LayoutUnit right, LayoutUnit bottom, LayoutUnit left) -> LayoutBoxExtent {
+        return {
+            closedEdges.top() ? top : 0_lu,
+            closedEdges.right() ? right : 0_lu,
+            closedEdges.bottom() ? bottom : 0_lu,
+            closedEdges.left() ? left : 0_lu
+        };
+    };
+
+    auto rect = renderer.firstFragmentBorderBoxRect();
+    switch (boxType) {
+    case CSSBoxType::MarginBox:
+        rect.expand(edgesOfFirstFragment(renderer.marginTop(), renderer.marginRight(), renderer.marginBottom(), renderer.marginLeft()));
+        break;
+    case CSSBoxType::HalfBorderBox:
+        rect.contract(edgesOfFirstFragment(renderer.borderTop() / 2, renderer.borderRight() / 2, renderer.borderBottom() / 2, renderer.borderLeft() / 2));
+        break;
+    case CSSBoxType::ContentBox:
+    case CSSBoxType::FillBox:
+        rect.contract(edgesOfFirstFragment(renderer.paddingTop(), renderer.paddingRight(), renderer.paddingBottom(), renderer.paddingLeft()));
+        [[fallthrough]];
+    case CSSBoxType::PaddingBox:
+        rect.contract(edgesOfFirstFragment(renderer.borderTop(), renderer.borderRight(), renderer.borderBottom(), renderer.borderLeft()));
+        break;
+    case CSSBoxType::BorderBox:
+    case CSSBoxType::StrokeBox:
+    case CSSBoxType::ViewBox:
+    case CSSBoxType::BoxMissing:
+        break;
+    }
+    return rect;
+}
+
+FloatRect ClipPathScope::referenceBoxRectForClipPath(const RenderLayerModelObject& renderer, CSSBoxType boxType, const LayoutSize& offsetFromRoot)
+{
+    auto referenceBoxRect = [&] -> FloatRect {
+        if (!renderer.isSVGLayerAwareRenderer()) {
+            if (CheckedPtr inlineBox = dynamicDowncast<RenderBoxModelObject>(renderer); inlineBox && inlineBox->isInlineBox())
+                return inlineBoxReferenceBoxRect(*inlineBox, boxType);
+        }
+        return renderer.referenceBoxRect(boxType);
+    }();
     referenceBoxRect.move(offsetFromRoot);
     return referenceBoxRect;
 }
 
-std::pair<Path, WindRule> ClipPathScope::computeClipPath(const RenderLayerModelObject& renderer, const LayoutSize& offsetFromRoot, const LayoutRect& rootRelativeBoundsForNonBoxes)
+std::pair<Path, WindRule> ClipPathScope::computeClipPath(const RenderLayerModelObject& renderer, const LayoutSize& offsetFromRoot)
 {
     CheckedRef style = renderer.style();
 
     return WTF::switchOn(style->clipPath(),
         [&](const Style::BasicShapePath& clipPath) -> std::pair<Path, WindRule> {
-            auto referenceBoxRect = referenceBoxRectForClipPath(renderer, clipPath.referenceBox(), offsetFromRoot, rootRelativeBoundsForNonBoxes);
+            auto referenceBoxRect = referenceBoxRectForClipPath(renderer, clipPath.referenceBox(), offsetFromRoot);
             auto snappedReferenceBoxRect = snapRectToDevicePixelsIfNeeded(referenceBoxRect, renderer);
             return { Style::path(clipPath.shape(), snappedReferenceBoxRect, style->usedZoomForLength()), Style::windRule(clipPath.shape()) };
         },
@@ -110,7 +155,7 @@ std::pair<Path, WindRule> ClipPathScope::computeClipPath(const RenderLayerModelO
     );
 }
 
-void ClipPathScope::applyBasicShapeOrBoxClip(GraphicsContext& context, RenderLayerModelObject& renderer, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, const LayoutRect& clippedContentBounds, bool isCollectingEventRegion, CoordinateMode mode)
+void ClipPathScope::applyBasicShapeOrBoxClip(GraphicsContext& context, RenderLayerModelObject& renderer, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, bool isCollectingEventRegion, CoordinateMode mode)
 {
     auto offset = offsetFromRoot + subpixelOffset;
 
@@ -120,8 +165,7 @@ void ClipPathScope::applyBasicShapeOrBoxClip(GraphicsContext& context, RenderLay
     if (mode == CoordinateMode::NonLayerPaint && renderer.isSVGLayerAwareRenderer())
         offset += toLayoutSize(renderer.currentSVGLayoutLocation());
 
-    // clippedContentBounds is the reference box for inlines, poorly specified: https://github.com/w3c/csswg-drafts/issues/6383.
-    auto [path, windRule] = computeClipPath(renderer, offset, clippedContentBounds);
+    auto [path, windRule] = computeClipPath(renderer, offset);
 
     if (isCollectingEventRegion) {
         m_regionSaver.pushClip(path);
@@ -132,7 +176,7 @@ void ClipPathScope::applyBasicShapeOrBoxClip(GraphicsContext& context, RenderLay
     context.clipPath(path, windRule);
 }
 
-void ClipPathScope::applySVGResourceClip(GraphicsContext& context, RenderLayerModelObject& renderer, RenderSVGResourceClipper& svgClipper, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, const LayoutRect& clippedContentBounds, CoordinateMode mode)
+void ClipPathScope::applySVGResourceClip(GraphicsContext& context, RenderLayerModelObject& renderer, RenderSVGResourceClipper& svgClipper, const LayoutSize& offsetFromRoot, const LayoutSize& subpixelOffset, CoordinateMode mode)
 {
     RefPtr graphicsElement = svgClipper.shouldApplyPathClipping();
     if (!graphicsElement) {
@@ -158,9 +202,7 @@ void ClipPathScope::applySVGResourceClip(GraphicsContext& context, RenderLayerMo
                 userSpaceClipTranslation += toLayoutSize(renderer.currentSVGLayoutLocation());
         }
     } else {
-        auto paintedContentBounds = clippedContentBounds;
-        paintedContentBounds.move(subpixelOffset);
-        auto clipPathObjectBoundingBox = referenceBoxRectForClipPath(renderer, CSSBoxType::BorderBox, offsetFromRoot + subpixelOffset, paintedContentBounds);
+        auto clipPathObjectBoundingBox = referenceBoxRectForClipPath(renderer, CSSBoxType::BorderBox, offsetFromRoot + subpixelOffset);
         svgReferenceBox = snapRectToDevicePixels(LayoutRect(clipPathObjectBoundingBox), renderer.documentState().deviceScaleFactor);
     }
 
@@ -179,8 +221,7 @@ void ClipPathScope::applyLegacySVGResourceClip(GraphicsContext& context, RenderL
     paintedContentBounds.move(subpixelOffset);
 
     // Use the border box as the reference box, not clearly specified: https://github.com/w3c/csswg-drafts/issues/5786.
-    // clippedContentBounds is the reference box for inlines, poorly specified: https://github.com/w3c/csswg-drafts/issues/6383.
-    auto referenceBox = referenceBoxRectForClipPath(renderer, CSSBoxType::BorderBox, offsetFromRoot + subpixelOffset, paintedContentBounds);
+    auto referenceBox = referenceBoxRectForClipPath(renderer, CSSBoxType::BorderBox, offsetFromRoot + subpixelOffset);
     auto snappedReferenceBox = snapRectToDevicePixelsIfNeeded(referenceBox, renderer);
     auto offset = snappedReferenceBox.location();
 

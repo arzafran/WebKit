@@ -2570,11 +2570,7 @@ void RenderLayerBacking::updateMaskingLayerGeometry()
         if (renderer->hasClipPath()) {
             ASSERT(!WTF::holdsAlternative<Style::ReferencePath>(renderer->style().clipPath()));
 
-            // FIXME: Use correct reference box for inlines: https://bugs.webkit.org/show_bug.cgi?id=129047, https://github.com/w3c/csswg-drafts/issues/6383
-            CheckedRef owningLayer = *m_owningLayer;
-            LayoutRect boundingBox = owningLayer->boundingBox(owningLayer.ptr());
-            LayoutRect referenceBoxForClippedInline = LayoutRect(snapRectToDevicePixelsIfNeeded(boundingBox, renderer));
-            auto [clipPath, windRule] = Paint::ClipPathScope::computeClipPath(renderer, -m_subpixelOffsetFromRenderer, referenceBoxForClippedInline);
+            auto [clipPath, windRule] = Paint::ClipPathScope::computeClipPath(renderer, -m_subpixelOffsetFromRenderer);
 
             FloatSize pathOffset = maskLayer->offsetFromRenderer();
             if (!pathOffset.isZero())
