@@ -3850,16 +3850,13 @@ LayoutRange RenderBox::containingBlockRangeForPositioned(const RenderBoxModelObj
         }
     }
 
-    // Inline containing blocks are formed by positioned (e.g. relative, sticky) inline boxes and by inline boxes with (backdrop-)filter.
-    // A replaced element with children (e.g. a positioned canvas with drawable content) is a containing block as well.
-    if (container.isInlineBox() || is<RenderReplaced>(container)) {
+    // These boxes establish the containing block even though an ancestor block keeps their out-of-flow boxes.
+    if (container.isInlineBox() || is<RenderReplaced>(container) || container.isRenderTableSection()) {
         return isContainerInlineAxis
             ? LayoutRange(startEdge, container.paddingBoxLogicalWidth())
             : LayoutRange(startEdge, container.paddingBoxLogicalHeight());
     }
 
-    // The block that keeps this out-of-flow box: the container itself, or the nearest non-anonymous block for a container that
-    // is not a block (e.g. a positioned table section).
     CheckedPtr containingBlock = container.nearestNonAnonymousContainingBlockIncludingSelf();
     if (!containingBlock) {
         ASSERT_NOT_REACHED();
