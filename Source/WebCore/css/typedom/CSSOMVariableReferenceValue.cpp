@@ -59,18 +59,22 @@ ExceptionOr<void> CSSOMVariableReferenceValue::setVariable(String&& variable)
 String CSSOMVariableReferenceValue::toString() const
 {
     StringBuilder builder;
-    serialize(builder, { });
+    HashSet<Ref<const CSSUnparsedValue>> ancestors;
+    if (!serialize(builder, { }, ancestors))
+        return emptyString();
     return builder.toString();
 }
 
-void CSSOMVariableReferenceValue::serialize(StringBuilder& builder, OptionSet<SerializationArguments> arguments) const
+bool CSSOMVariableReferenceValue::serialize(StringBuilder& builder, OptionSet<SerializationArguments> arguments, HashSet<Ref<const CSSUnparsedValue>>& ancestors) const
 {
     builder.append("var("_s, m_variable);
     if (m_fallback) {
         builder.append(',');
-        m_fallback->serialize(builder, arguments);
+        if (!m_fallback->serialize(builder, arguments, ancestors))
+            return false;
     }
     builder.append(')');
+    return true;
 }
 
 } // namespace WebCore

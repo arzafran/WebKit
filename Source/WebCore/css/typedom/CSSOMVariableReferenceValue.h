@@ -26,6 +26,7 @@
 #pragma once
 
 #include "CSSStyleValue.h"
+#include <wtf/HashSet.h>
 #include <wtf/RefCounted.h>
 #include <wtf/text/WTFString.h>
 
@@ -41,7 +42,7 @@ public:
     
     ExceptionOr<void> setVariable(String&&);
     String toString() const;
-    void serialize(StringBuilder&, OptionSet<SerializationArguments>) const;
+    bool serialize(StringBuilder&, OptionSet<SerializationArguments>, HashSet<Ref<const CSSUnparsedValue>>& ancestors) const;
 
     const String& variable() const LIFETIME_BOUND { return m_variable; }
     CSSUnparsedValue* fallback() LIFETIME_BOUND { return m_fallback.get(); }

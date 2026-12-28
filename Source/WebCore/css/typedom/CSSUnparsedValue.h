@@ -26,6 +26,7 @@
 #pragma once
 
 #include "CSSStyleValue.h"
+#include <wtf/HashSet.h>
 #include <wtf/text/WTFString.h>
 
 namespace WebCore {
@@ -44,6 +45,8 @@ public:
     virtual ~CSSUnparsedValue();
 
     void serialize(StringBuilder&, OptionSet<SerializationArguments>) const final;
+    // Returns false if the value contains itself or is nested too deeply. The ancestors are the values that are being serialized.
+    bool serialize(StringBuilder&, OptionSet<SerializationArguments>, HashSet<Ref<const CSSUnparsedValue>>& ancestors) const;
     size_t length() const { return m_segments.size(); }
     
     bool isSupportedPropertyIndex(unsigned index) const { return index < m_segments.size(); }

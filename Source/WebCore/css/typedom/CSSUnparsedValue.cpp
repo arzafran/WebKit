@@ -136,16 +136,36 @@ CSSUnparsedValue::~CSSUnparsedValue() = default;
 
 void CSSUnparsedValue::serialize(StringBuilder& builder, OptionSet<SerializationArguments> arguments) const
 {
+    // Script can make a value contain itself through the fallback of a variable reference. Such a value has no serialization.
+    auto originalLength = builder.length();
+    HashSet<Ref<const CSSUnparsedValue>> ancestors;
+    if (!serialize(builder, arguments, ancestors))
+        builder.shrink(originalLength);
+}
+
+bool CSSUnparsedValue::serialize(StringBuilder& builder, OptionSet<SerializationArguments> arguments, HashSet<Ref<const CSSUnparsedValue>>& ancestors) const
+{
+    // This recurses once per nested value, and script can nest any number of them.
+    static constexpr unsigned maximumNestingDepth = 500;
+    if (ancestors.size() >= maximumNestingDepth || !ancestors.add(*this).isNewEntry)
+        return false;
+
     for (auto& segment : m_segments) {
-        WTF::switchOn(segment,
+        bool success = WTF::switchOn(segment,
             [&](const String& value) {
                 builder.append(value);
+                return true;
             },
             [&](const Ref<CSSOMVariableReferenceValue>& value) {
-                value->serialize(builder, arguments);
+                return value->serialize(builder, arguments, ancestors);
             }
         );
+        if (!success)
+            return false;
     }
+
+    ancestors.remove(*this);
+    return true;
 }
 
 std::optional<CSSUnparsedSegment> CSSUnparsedValue::item(size_t index)
