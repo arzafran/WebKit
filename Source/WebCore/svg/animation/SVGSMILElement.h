@@ -182,6 +182,7 @@ private:
         SMILTime m_offset;
         int m_repeats { -1 };
         RefPtr<Element> m_syncbase;
+        WeakPtr<Element, WeakPtrImplWithEventTargetData> m_eventBase;
         RefPtr<ConditionEventListener> m_eventListener;
     };
     bool parseCondition(StringView, BeginOrEnd);

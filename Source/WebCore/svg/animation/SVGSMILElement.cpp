@@ -678,6 +678,7 @@ void SVGSMILElement::connectCondition(Condition& condition)
         if (!eventBase)
             return;
         ASSERT(!condition.m_eventListener);
+        condition.m_eventBase = *eventBase;
         condition.m_eventListener = ConditionEventListener::create(this, &condition);
         eventBase->addEventListener(condition.m_name, *condition.m_eventListener);
         return;
@@ -706,12 +707,8 @@ void SVGSMILElement::disconnectCondition(Condition& condition)
         ASSERT(!condition.m_syncbase);
         if (!condition.m_eventListener)
             return;
-        // Note: It's a memory optimization to try to remove our condition
-        // event listener, but it's not guaranteed to work, since we have
-        // no guarantee that eventBaseFor() will be able to find our condition's
-        // original eventBase. So, we also have to disconnect ourselves from
-        // our condition event listener, in case it later fires.
-        if (RefPtr eventBase = eventBaseFor(condition))
+        // The base ID or the target can refer to another element by now, so eventBaseFor() is no help here.
+        if (RefPtr eventBase = std::exchange(condition.m_eventBase, nullptr))
             eventBase->removeEventListener(condition.m_name, protect(*condition.m_eventListener), { .capture = false });
         protect(condition.m_eventListener)->disconnectAnimation();
         condition.m_eventListener = nullptr;
@@ -761,8 +758,7 @@ void SVGSMILElement::setTargetElement(SVGElement* target)
             timeContainer->schedule(this, target, m_attributeName);
     }
 
-    // disconnectConditions() must run while m_targetElement still points at the old target, since
-    // eventBaseFor() resolves element-relative conditions against targetElement().
+    // Element-relative conditions have to be connected to the new target.
     disconnectConditions();
 
     // If the animation state is not Inactive, always reset to a clear state before leaving the old target element.
