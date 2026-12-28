@@ -414,7 +414,7 @@ RenderLayer::RenderLayer(RenderLayerModelObject& renderer)
 
     if (needsVisibleContentStatusUpdate) {
         m_visibleContentStatusDirty = false;
-        m_hasVisibleContent = renderer.usedStyle().visibility() == UsedVisibility::Visible;
+        m_hasVisibleContent = computeHasVisibleContent();
     }
 }
 
@@ -2271,6 +2271,11 @@ bool RenderLayer::computeHasVisibleContent() const
         return true;
 
     if (m_svgData && !renderer().style().filter().isNone())
+        return true;
+
+    // visibility hides the source graphic, but a reference filter can still paint (e.g. feFlood).
+    auto& style = renderer().style();
+    if (style.visibility() == Visibility::Hidden && !style.isForceHidden() && !renderer().isForceHiddenByLineClamp() && style.filter().hasReferenceFilter())
         return true;
 
     // Layer's renderer has visibility:hidden, but a child we paint ourselves may have visibility:visible.
@@ -7124,6 +7129,9 @@ void RenderLayer::updateFiltersAfterStyleChange(Style::Difference diff, const St
         protect(m_filters)->removeReferenceFilterClients();
 
     bool filterValueChanged = oldStyle && oldStyle->filter() != renderer().style().filter();
+
+    if (filterValueChanged && renderer().style().visibility() == Visibility::Hidden && oldStyle->filter().hasReferenceFilter() != renderer().style().filter().hasReferenceFilter())
+        dirtyVisibleContentStatus();
 
     if (filterValueChanged && requiresFullLayerImageForFilters(oldStyle->filter()) != requiresFullLayerImageForFilters())
         updateRepaintRectsIncludingDescendants(RepaintRectsUpdate::Discard);
