@@ -133,7 +133,7 @@ void SVGTextQuery::appendTypographicCharacters(const InlineIterator::SVGTextBox&
 
         auto isSideways = isVertical && fmodf(fragment.orientationAngle, 180);
         auto lengthAdjustScale = static_cast<float>(isVertical ? fragment.lengthAdjustTransform.d() : fragment.lengthAdjustTransform.a());
-        auto inlineLength = isVertical ? fragment.height : fragment.width;
+        auto inlineLength = isVertical && !isSideways ? fragment.height : fragment.width;
         auto origin = isVertical ? FloatPoint { fragment.x - fragment.baselineShift, fragment.y } : FloatPoint { fragment.x, fragment.y + fragment.baselineShift };
 
         auto inlineVector = [&](float length) {

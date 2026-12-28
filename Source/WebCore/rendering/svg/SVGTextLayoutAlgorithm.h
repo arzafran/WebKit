@@ -129,7 +129,6 @@ private:
 
     NODELETE float anchorShift(std::span<const unsigned> chunk) const;
     NODELETE std::pair<float, float> extent(std::span<const unsigned> characterIndexes) const;
-    NODELETE float glyphLength(const Character&) const;
     NODELETE const SVGTextMetrics& metrics(const Character&) const;
     NODELETE unsigned typographicCharacterCount(std::span<const unsigned> characterIndexes) const;
 

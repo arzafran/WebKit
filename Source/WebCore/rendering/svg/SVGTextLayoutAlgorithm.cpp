@@ -240,12 +240,6 @@ const SVGTextMetrics& SVGTextLayoutAlgorithm::metrics(const Character& character
     return textMetrics(m_textBoxes[character.textBoxIndex].inlineTextBox)[character.metricsIndex];
 }
 
-float SVGTextLayoutAlgorithm::glyphLength(const Character& character) const
-{
-    auto& characterMetrics = metrics(character);
-    return m_isVertical ? characterMetrics.height : characterMetrics.width;
-}
-
 unsigned SVGTextLayoutAlgorithm::typographicCharacterCount(std::span<const unsigned> characterIndexes) const
 {
     unsigned count = 0;
@@ -540,15 +534,17 @@ void SVGTextLayoutAlgorithm::resolveCharacterPositioning()
 
             if (listIndex < newChunkCount)
                 character.startsAnchoredChunk = true;
+            // Line layout advances towards line-right, which is up for sideways-lr. Path offsets are already line-relative.
+            auto yDirection = m_root->writingMode().isLogicalLeftLineLeft() || character.isOnPath ? 1.f : -1.f;
             // "The 'x' attribute is ignored for vertical text on a path." and "The 'y' attribute is ignored for horizontal text on a path."
             if (listIndex < xCount && !(inTextPath && m_isVertical))
                 m_resolvedX[index] = xList->items()[listIndex]->value().value(lengthContext);
             if (listIndex < yCount && !(inTextPath && !m_isVertical))
-                m_resolvedY[index] = yList->items()[listIndex]->value().value(lengthContext);
+                m_resolvedY[index] = yDirection * yList->items()[listIndex]->value().value(lengthContext);
             if (listIndex < dxCount)
                 m_resolvedDX[index] = dxList->items()[listIndex]->value().value(lengthContext);
             if (listIndex < dyCount)
-                m_resolvedDY[index] = dyList->items()[listIndex]->value().value(lengthContext);
+                m_resolvedDY[index] = yDirection * dyList->items()[listIndex]->value().value(lengthContext);
             if (listIndex < rotateCount)
                 lastRotate = rotateList->items()[listIndex]->value();
             // "Otherwise, if rotate is not empty, then set result[index + j] to result[index + j − 1]."
@@ -702,7 +698,7 @@ std::pair<float, float> SVGTextLayoutAlgorithm::extent(std::span<const unsigned>
         auto position = m_isVertical ? character.y : character.x;
         if (!start)
             start = position;
-        end = position + glyphLength(character) * character.lengthAdjustScale;
+        end = position + character.advance * character.lengthAdjustScale;
     }
     if (!start)
         return { };
@@ -1003,6 +999,8 @@ void SVGTextLayoutAlgorithm::positionOnPaths()
             continue;
 
         // Text following the path continues from the last glyph on the path until it is positioned explicitly.
+        if (!m_root->writingMode().isLogicalLeftLineLeft())
+            textPositionAfterPath->setY(-textPositionAfterPath->y());
         auto delta = *textPositionAfterPath - *linePositionAfterPath;
         auto shiftX = true;
         auto shiftY = true;
@@ -1099,6 +1097,9 @@ void SVGTextLayoutAlgorithm::buildFragments()
             fragment->x = character.x;
             fragment->y = character.y;
             if (!isOnPath) {
+                // Convert a bottom-to-top line position to the top edge of the glyph in user space.
+                if (!m_root->writingMode().isLogicalLeftLineLeft())
+                    fragment->y = -character.y - character.advance * character.lengthAdjustScale;
                 if (m_isVertical)
                     fragment->x += textBox.baselineShift;
                 else
