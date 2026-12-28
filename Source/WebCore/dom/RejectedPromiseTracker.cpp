@@ -148,8 +148,11 @@ void RejectedPromiseTracker::promiseHandled(JSDOMGlobalObject& globalObject, JSP
     if (!m_outstandingRejectedPromises.remove(&promise))
         return;
 
-    m_context->postTask([rejectedPromise = DOMPromise::create(globalObject, promise)](ScriptExecutionContext& context) mutable {
-        if (CheckedPtr tracker = context.rejectedPromiseTracker())
+    m_context->queueTask(TaskSource::DOMManipulation, [weakContext = WeakPtr<ScriptExecutionContext> { m_context.get() }, rejectedPromise = DOMPromise::create(globalObject, promise)] mutable {
+        RefPtr context = weakContext;
+        if (!context)
+            return;
+        if (CheckedPtr tracker = context->rejectedPromiseTracker())
             tracker->reportRejectionHandled(WTF::move(rejectedPromise));
     });
 }
@@ -161,8 +164,11 @@ void RejectedPromiseTracker::processQueueSoon()
     if (m_aboutToBeNotifiedRejectedPromises.isEmpty())
         return;
 
-    m_context->postTask([items = std::exchange(m_aboutToBeNotifiedRejectedPromises, { })](ScriptExecutionContext& context) mutable {
-        if (CheckedPtr tracker = context.rejectedPromiseTracker())
+    m_context->queueTask(TaskSource::DOMManipulation, [weakContext = WeakPtr<ScriptExecutionContext> { m_context.get() }, items = std::exchange(m_aboutToBeNotifiedRejectedPromises, { })] mutable {
+        RefPtr context = weakContext;
+        if (!context)
+            return;
+        if (CheckedPtr tracker = context->rejectedPromiseTracker())
             tracker->reportUnhandledRejections(WTF::move(items));
     });
 }
