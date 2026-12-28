@@ -151,8 +151,7 @@ LineClampUpdater::LineClampUpdater(const RenderBlock& blockContainer)
     auto maximumLinesForBlockContainer = m_blockContainer->style().maxLines().tryValue();
     if (!canBeLineClampContainer(blockContainer))
         maximumLinesForBlockContainer = { };
-    if (blockContainer.isFieldset() || (layoutState->legacyLineClamp() && blockContainer.isNonReplacedAtomicInlineLevelBox()) || blockContainer.isFloatingOrOutOfFlowPositioned()) {
-        // Legacy line clamp does not cross into the interior of an atomic inline-level box.
+    if (blockContainer.isFieldset() || (layoutState->legacyLineClamp() && isSkippedOverWhileCountingLineBoxes(blockContainer)) || blockContainer.isFloatingOrOutOfFlowPositioned()) {
         layoutState->setLineClamp({ });
 
         m_skippedLegacyLineClampToRestore = layoutState->legacyLineClamp();
