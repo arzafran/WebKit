@@ -56,13 +56,32 @@ GridTemplateList::GridTemplateList(GridTrackList&& entries)
     unsigned currentNamedGridLine = 0;
     unsigned autoRepeatIndex = 0;
 
+    // https://drafts.csswg.org/css-grid/#overlarge-grids
+    // Each repeat() is clamped on its own, but a list can have any number of them. Everything after the last line that fits is dropped.
+    const unsigned maximumGridLine = GridPosition::max();
+    bool didReachLimit = false;
+    auto canAppendTrack = [&] {
+        didReachLimit = currentNamedGridLine >= maximumGridLine;
+        return !didReachLimit;
+    };
+    auto canAppendLineNames = [&] {
+        didReachLimit = currentNamedGridLine > maximumGridLine;
+        return !didReachLimit;
+    };
+
     for (const auto& entry : list) {
+        if (didReachLimit)
+            break;
         WTF::switchOn(entry,
             [&](const GridTrackSize& size) {
+                if (!canAppendTrack())
+                    return;
                 ++currentNamedGridLine;
                 sizes.append(size);
             },
             [&](const GridLineNames& names) {
+                if (!canAppendLineNames())
+                    return;
                 createGridLineNamesList(names, currentNamedGridLine, namedLines, orderedNamedLines);
                 // Subgrids only have line names defined, not track sizes, so we want our count
                 // to be the number of lines named rather than number of sized tracks.
@@ -73,12 +92,16 @@ GridTemplateList::GridTemplateList(GridTrackList&& entries)
                 for (size_t i = 0; i < repeat.repeats; ++i) {
                     for (auto& repeatEntry : repeat.list) {
                         if (std::holds_alternative<GridLineNames>(repeatEntry)) {
+                            if (!canAppendLineNames())
+                                return;
                             createGridLineNamesList(std::get<GridLineNames>(repeatEntry), currentNamedGridLine, namedLines, orderedNamedLines);
                             // Subgrids only have line names defined, not track sizes, so we want our count
                             // to be the number of lines named rather than number of sized tracks.
                             if (subgrid)
                                 ++currentNamedGridLine;
                         } else {
+                            if (!canAppendTrack())
+                                return;
                             ++currentNamedGridLine;
                             sizes.append(std::get<GridTrackSize>(repeatEntry));
                         }
