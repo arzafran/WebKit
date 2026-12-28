@@ -205,6 +205,7 @@ public:
     void removeCaption(RenderTableCaption&);
     void addColumn(const RenderTableCol*);
     void invalidateColumns();
+    void invalidateCellWidthsForColumnChange();
 
     LayoutUnit offsetTopForColumn(const RenderTableCol&) const;
     LayoutUnit offsetLeftForColumn(const RenderTableCol&) const;

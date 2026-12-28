@@ -130,6 +130,8 @@ static inline void resetSectionPointerIfNotBefore(SingleThreadWeakPtr<RenderTabl
 
 void RenderTable::willInsertTableColumn(RenderTableCol&, RenderObject*)
 {
+    if (!m_hasColElements)
+        invalidateCellWidthsForColumnChange();
     m_hasColElements = true;
 }
 
@@ -179,9 +181,30 @@ void RenderTable::removeCaption(RenderTableCaption& oldCaption)
 
 void RenderTable::invalidateCachedColumns()
 {
+    if (!m_columnRenderersValid)
+        return;
     m_columnRenderersValid = false;
     m_columnRenderers.shrink(0);
     m_effectiveColumnIndexMap.clear();
+    invalidateCellWidthsForColumnChange();
+}
+
+void RenderTable::invalidateCellWidthsForColumnChange()
+{
+    if (renderTreeBeingDestroyed())
+        return;
+
+    // A cell's intrinsic widths can depend on its column's width and collapsed borders.
+    for (CheckedRef section : childrenOfType<RenderTableSection>(*this)) {
+        for (CheckedPtr row = section->firstRow(); row; row = row->nextRow()) {
+            for (CheckedPtr cell = row->firstCell(); cell; cell = cell->nextCell()) {
+                if (collapseBorders())
+                    cell->setNeedsLayoutAndInvalidateContentLogicalWidths();
+                else
+                    cell->invalidateContentLogicalWidths();
+            }
+        }
+    }
 }
 
 void RenderTable::invalidateCachedColumnOffsets()
