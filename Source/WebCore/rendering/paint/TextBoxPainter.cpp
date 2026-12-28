@@ -921,7 +921,12 @@ static inline float resolveTextDecorationThicknessForPaintingBox(const std::opti
     // The originator's text-decoration-thickness propagates to descendants and is resolved against the painting
     // box so its font size and zoom apply. When the originator did not specify a thickness, fall back to auto.
     auto thickness = originatorThickness.value_or(Style::TextDecorationThickness { CSS::Keyword::Auto { } });
-    return ceilToDevicePixel(thickness.resolve(paintingBoxStyle), deviceScaleFactor);
+    auto resolvedThickness = thickness.resolve(paintingBoxStyle);
+    if (thickness.isAuto())
+        return ceilToDevicePixel(resolvedThickness, deviceScaleFactor);
+    if (resolvedThickness <= 0)
+        return 0.f;
+    return std::max(roundToDevicePixel(resolvedThickness, deviceScaleFactor), 1.0f / deviceScaleFactor);
 }
 
 static inline float computedLinethroughCenter(const Style::ComputedStyle& styleToUse, float textDecorationThickness, float autoTextDecorationThickness)
