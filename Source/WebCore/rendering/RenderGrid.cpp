@@ -2102,9 +2102,12 @@ const RenderBox* RenderGrid::baselineGridItem(ItemPosition alignment) const
     ASSERT(alignment == ItemPosition::Baseline || alignment == ItemPosition::LastBaseline);
     SingleThreadWeakPtr<RenderBox> baselineGridItem;
     unsigned numColumns = currentGrid().numTracks(Style::GridTrackSizingDirection::Columns);
-    auto rowIndexDeterminingBaseline = alignment == ItemPosition::Baseline ? 0 : currentGrid().numTracks(Style::GridTrackSizingDirection::Rows) - 1;
+    // https://drafts.csswg.org/css-grid-2/#grid-baselines
+    auto rowIndexDeterminingBaseline = currentGrid().firstOrLastNonEmptyRow(alignment);
+    if (!rowIndexDeterminingBaseline)
+        return nullptr;
     for (size_t column = 0; column < numColumns; column++) {
-        auto cell = currentGrid().cell(rowIndexDeterminingBaseline, alignment == ItemPosition::Baseline ? column : numColumns - column - 1);
+        auto& cell = currentGrid().cell(*rowIndexDeterminingBaseline, alignment == ItemPosition::Baseline ? column : numColumns - column - 1);
 
         for (auto& weakGridItem : cell) {
             ASSERT(weakGridItem.get());

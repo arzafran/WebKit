@@ -94,6 +94,17 @@ const GridCell& Grid::cell(unsigned row, unsigned column) const
     return m_grid[row][column];
 }
 
+std::optional<unsigned> Grid::firstOrLastNonEmptyRow(ItemPosition alignment) const
+{
+    ASSERT(isBaselinePosition(alignment));
+    for (unsigned i = 0; i < m_grid.size(); ++i) {
+        unsigned row = alignment == ItemPosition::Baseline ? i : m_grid.size() - i - 1;
+        if (std::ranges::any_of(m_grid[row], [](auto& cell) { return !cell.isEmpty(); }))
+            return row;
+    }
+    return std::nullopt;
+}
+
 void Grid::setExplicitGridStart(unsigned rowStart, unsigned columnStart)
 {
     m_explicitRowStart = rowStart;

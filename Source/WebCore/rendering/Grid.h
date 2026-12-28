@@ -43,6 +43,7 @@ using OrderedTrackIndexSet = OrderedHashSet<size_t>;
 class GridArea;
 class GridSpan;
 class RenderGrid;
+enum class ItemPosition : uint8_t;
 
 class Grid final {
 public:
@@ -61,6 +62,7 @@ public:
     NODELETE GridSpan gridItemSpan(const RenderBox&, Style::GridTrackSizingDirection) const;
 
     NODELETE const GridCell& cell(unsigned row, unsigned column) const LIFETIME_BOUND;
+    NODELETE std::optional<unsigned> firstOrLastNonEmptyRow(ItemPosition) const;
 
     NODELETE unsigned explicitGridStart(Style::GridTrackSizingDirection) const;
     NODELETE void setExplicitGridStart(unsigned rowStart, unsigned columnStart);
