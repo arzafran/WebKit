@@ -72,12 +72,10 @@ std::pair<Vector<LineAdjustment>, std::optional<LayoutRestartLine>> computeAdjus
         CheckedRef renderer = downcast<RenderBox>(*floatBox.layoutBox().rendererForIntegration());
         bool isUnsplittable = renderer->isUnsplittableForPagination() || renderer->style().breakInside() == BreakInside::Avoid;
 
-        if (!placedByLine) {
-            if (isUnsplittable) {
-                flow.updateMinimumPageHeight(floatBox.marginBoxTop().value(), floatBox.marginBoxSize().height());
-            }
+        if (isUnsplittable)
+            flow.updateMinimumPageHeight(floatBox.marginBoxTop().value(), floatBox.marginBoxSize().height());
+        if (!placedByLine)
             continue;
-        }
 
         auto floatMinimumBottom = [&] {
             if (isUnsplittable)

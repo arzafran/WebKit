@@ -3241,6 +3241,10 @@ void RenderBlockFlow::positionNewFloat(RenderBox& childBox, LayoutUnit marginBox
         // If we are unsplittable and don't fit, then we need to move down.
         // We include our margins as part of the unsplittable area.
         LayoutUnit newLogicalTop = adjustForUnsplittableChild(childBox, logicalTop, childLogicalTop - logicalTop, marginAfterForChild(childBox));
+        if (newLogicalTop != logicalTop) {
+            auto marginBoxLogicalHeight = childLogicalTop - logicalTop + logicalHeightForChild(childBox) + marginAfterForChild(childBox);
+            setPageBreak(logicalTop, marginBoxLogicalHeight - (newLogicalTop - logicalTop));
+        }
 
         // See if we have a pagination strut that is making us move down further.
         // Note that an unsplittable child can't also have a pagination strut, so this
