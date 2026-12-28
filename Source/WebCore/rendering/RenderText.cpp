@@ -705,7 +705,8 @@ static FloatRect localQuadForTextBox(const InlineIterator::TextBox& textBox, uns
     LayoutRect boxSelectionRect = selectionRectForTextBox(textBox, start, end);
     if (!boxSelectionRect.height())
         return { };
-    if (useSelectionHeight)
+    // SVG selection rects already include the fragment transforms and the offset to local coordinates.
+    if (useSelectionHeight || textBox.isSVGText())
         return boxSelectionRect;
 
     auto rect = textBox.blockStartRelativePhysicalRect();
@@ -775,7 +776,7 @@ Vector<FloatQuad> RenderText::absoluteQuadsForRange(unsigned start, unsigned end
             if (!quads.tryReserveCapacity(quads.size() + rects.size()))
                 continue;
 
-            if (!useSelectionHeight) {
+            if (!useSelectionHeight && !textBox.isSVGText()) {
                 for (auto& rect : rects) {
                     auto visualRect = textBox.blockStartRelativePhysicalRect();
                     if (textBox.isHorizontal()) {
