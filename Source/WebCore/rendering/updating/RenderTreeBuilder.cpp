@@ -727,6 +727,8 @@ void RenderTreeBuilder::normalizeTreeAfterStyleChange(RenderElement& renderer, S
                     break;
                 multiColumnBuilder().restoreColumnSpannersForContainer(*protect(oldEnclosingFragmentedFlow.get()), containingBlock);
             }
+            if (oldEnclosingFragmentedFlow && !isOutOfFlowPositioned)
+                multiColumnBuilder().updateColumnSpannersAfterStyleChange(*protect(oldEnclosingFragmentedFlow.get()), renderer, oldStyle);
         }
     };
 

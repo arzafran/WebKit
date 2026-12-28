@@ -27,6 +27,7 @@
 #include "RenderBlockFlow.h"
 #include "RenderChildIterator.h"
 #include "RenderElementInlines.h"
+#include "RenderElementStyleInlines.h"
 #include "RenderListItem.h"
 #include "RenderMultiColumnFlow.h"
 #include "RenderMultiColumnSet.h"
@@ -81,6 +82,14 @@ NODELETE static RenderObject* spannerPlacehoderCandidate(const RenderObject& ren
     return nullptr;
 }
 
+static bool preventsColumnSpannerDescendants(const RenderBlock& block, const Style::ComputedStyle& style)
+{
+    // https://drafts.csswg.org/css-multicol/#column-span
+    // A column spanner has to be in the block formatting context that the multicol container establishes for its columns. It is laid out
+    // outside of the columns, so there can't be a containing block for fixed positioned boxes between the two either.
+    return RenderBlock::createsNewFormattingContext(block, style) || block.canContainFixedPositionObjects(&style);
+}
+
 static bool isValidColumnSpanner(const RenderMultiColumnFlow& fragmentedFlow, const RenderObject& descendant)
 {
     // We assume that we're inside the flow thread. This function is not to be called otherwise.
@@ -132,6 +141,8 @@ static bool isValidColumnSpanner(const RenderMultiColumnFlow& fragmentedFlow, co
             }
         }
         ASSERT(ancestor->style().columnSpan() != ColumnSpan::All || !isValidColumnSpanner(fragmentedFlow, *ancestor));
+        if (CheckedPtr blockAncestor = dynamicDowncast<RenderBlock>(*ancestor); blockAncestor && preventsColumnSpannerDescendants(*blockAncestor, protect(blockAncestor->style())))
+            return false;
         // Inline boxes split across columns.
         if (CheckedPtr box = dynamicDowncast<RenderBox>(*ancestor); box && box->isUnsplittableForPagination())
             return false;
@@ -211,12 +222,28 @@ void RenderTreeBuilder::MultiColumn::restoreColumnSpannersForContainer(RenderMul
         }
         // Move the spanner back to its original position.
         CheckedRef spannerOriginalParent = *placeholder->parent();
+        SingleThreadWeakPtr nextSibling = placeholder->nextSibling();
         // Detaching the spanner takes care of removing the placeholder (and merges the RenderMultiColumnSets).
+        // The anonymous blocks around the placeholder have to stay, as the spanner goes back between them.
         placeholder = nullptr;
-        auto spannerToReInsert = m_builder.detach(*protect(spanner->parent()), *spanner, WillBeDestroyed::No);
+        auto spannerToReInsert = m_builder.detach(*protect(spanner->parent()), *spanner, WillBeDestroyed::No, CanCollapseAnonymousBlock::No);
         auto restoreColumnSpannersScope = SetForScope { gRestoringColumnSpannersForContainer, true };
-        m_builder.attach(spannerOriginalParent, WTF::move(spannerToReInsert));
+        m_builder.attach(spannerOriginalParent, WTF::move(spannerToReInsert), nextSibling.get());
     }
+}
+
+void RenderTreeBuilder::MultiColumn::updateColumnSpannersAfterStyleChange(RenderMultiColumnFlow& multiColumnFlow, RenderElement& renderer, const Style::ComputedStyle& oldStyle)
+{
+    CheckedPtr block = dynamicDowncast<RenderBlock>(renderer);
+    if (!block)
+        return;
+    auto preventedSpanners = preventsColumnSpannerDescendants(*block, oldStyle);
+    auto preventsSpanners = preventsColumnSpannerDescendants(*block, protect(block->style()));
+    if (preventedSpanners == preventsSpanners)
+        return;
+    restoreColumnSpannersForContainer(multiColumnFlow, *block);
+    if (!preventsSpanners)
+        multiColumnDescendantInserted(multiColumnFlow, *block);
 }
 
 void RenderTreeBuilder::MultiColumn::multiColumnDescendantInserted(RenderMultiColumnFlow& flow, RenderObject& newDescendant)

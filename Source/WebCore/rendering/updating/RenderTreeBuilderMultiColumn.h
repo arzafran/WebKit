@@ -46,6 +46,8 @@ public:
     void restoreColumnSpannersForContainer(RenderMultiColumnFlow&, const RenderElement& container);
     void multiColumnDescendantInserted(RenderMultiColumnFlow&, RenderObject& newDescendant);
     void multiColumnRelativeWillBeRemoved(RenderMultiColumnFlow&, RenderObject& relative, RenderTreeBuilder::CanCollapseAnonymousBlock);
+    // The renderer started or stopped keeping its descendants from being column spanners.
+    void updateColumnSpannersAfterStyleChange(RenderMultiColumnFlow&, RenderElement&, const Style::ComputedStyle& oldStyle);
     NODELETE static RenderObject* adjustBeforeChildForMultiColumnSpannerIfNeeded(RenderObject& beforeChild);
 
 private:
