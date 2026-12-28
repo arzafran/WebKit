@@ -1138,19 +1138,9 @@ void SVGElement::updateSVGRendererForElementChange(Style::SVGRendererUpdateType 
 
 void SVGElement::svgAttributeChanged(const QualifiedName& attrName)
 {
-    CSSPropertyID propertyID = cssPropertyIdForSVGAttributeName(attrName);
-    if (propertyID != CSSPropertyID::Invalid) {
-        invalidateInstances();
-        return;
-    }
-
-    if (attrName == HTMLNames::classAttr) {
+    if (attrName == HTMLNames::classAttr)
         classAttributeChanged(className(), AttributeModificationReason::Directly);
-        invalidateInstances();
-        return;
-    }
-
-    if (attrName == HTMLNames::idAttr) {
+    else if (attrName == HTMLNames::idAttr) {
         // Notify resources about id changes, this is important as we cache resources by id in SVGDocumentExtensions
         if (CheckedPtr container = dynamicDowncast<LegacyRenderSVGResourceContainer>(renderer()))
             container->idChanged();
@@ -1158,9 +1148,11 @@ void SVGElement::svgAttributeChanged(const QualifiedName& attrName)
             container->idChanged();
         if (isConnected())
             buildPendingResourcesIfNeeded();
-        invalidateInstances();
-        return;
     }
+
+    // Any attribute can participate in a selector in a <use> shadow tree.
+    if (m_svgRareData)
+        invalidateInstances();
 }
 
 Node::NeedsPostConnectionSteps SVGElement::insertionSteps(InsertionType insertionType, ContainerNode& parentOfInsertedTree)
