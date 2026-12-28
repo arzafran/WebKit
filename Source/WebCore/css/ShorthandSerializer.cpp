@@ -1582,6 +1582,8 @@ String ShorthandSerializer::serializeGridTemplate() const
                         return true;
                     },
                     [&](const CSS::GridTrackSize& trackSize) {
+                        if (row >= areasValue->areas().map.rowCount)
+                            return false;
                         result.append('"', areasValue->stringForRow(row), '"');
                         row++;
 
@@ -1601,7 +1603,7 @@ String ShorthandSerializer::serializeGridTemplate() const
             return true;
         }
     );
-    if (!validForShorthand)
+    if (!validForShorthand || row != areasValue->areas().map.rowCount)
         return String();
 
     if (!isColumnsNone)
