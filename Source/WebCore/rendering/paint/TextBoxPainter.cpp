@@ -929,9 +929,9 @@ static inline float resolveTextDecorationThicknessForPaintingBox(const std::opti
     return std::max(roundToDevicePixel(resolvedThickness, deviceScaleFactor), 1.0f / deviceScaleFactor);
 }
 
-static inline float computedLinethroughCenter(const Style::ComputedStyle& styleToUse, float textDecorationThickness, float autoTextDecorationThickness)
+static inline float computedLinethroughCenter(const Style::ComputedStyle& styleToUse, float textDecorationThickness)
 {
-    auto center = 2 * styleToUse.metricsOfPrimaryFont().ascent() / 3 + autoTextDecorationThickness / 2;
+    auto center = 2 * styleToUse.metricsOfPrimaryFont().ascent() / 3;
     return center - textDecorationThickness / 2;
 }
 
@@ -1211,7 +1211,7 @@ void TextBoxPainter::paintBackgroundDecorations(TextDecorationPainter& decoratio
                 textDecorationThickness,
                 underlineOffset(),
                 overlineOffset(),
-                computedLinethroughCenter(decoratingBox.style.get(), textDecorationThickness, autoTextDecorationThickness),
+                computedLinethroughCenter(decoratingBox.style.get(), textDecorationThickness),
                 decoratingBox.style->metricsOfPrimaryFont().ascent() + 2.f,
                 wavyStrokeParameters(decoratingBox.style->usedFontSize())
             };
@@ -1293,7 +1293,7 @@ void TextBoxPainter::paintForegroundDecorations(TextDecorationPainter& decoratio
             continue;
 
         auto textDecorationThickness = resolveTextDecorationThicknessForPaintingBox(decoratingBox.textDecorationStyles.linethrough.thickness, decoratingBox.style.get(), deviceScaleFactor);
-        auto linethroughCenter = computedLinethroughCenter(decoratingBox.style.get(), textDecorationThickness, computedAutoTextDecorationThickness(decoratingBox.style.get(), deviceScaleFactor));
+        auto linethroughCenter = computedLinethroughCenter(decoratingBox.style.get(), textDecorationThickness);
         auto [insetBoxOrigin, insetWidth] = insetAdjustedDecorationLocationAndWidth(decoratingBox, markedText);
         decorationPainter.paintForegroundDecorations({ insetBoxOrigin
             , insetWidth
