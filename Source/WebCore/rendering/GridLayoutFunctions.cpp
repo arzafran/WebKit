@@ -35,6 +35,7 @@
 #include "RenderStyleConstants.h"
 #include "StyleComputedStyle+GettersInlines.h"
 #include "StyleGridTrackSizingDirection.h"
+#include "StyleSelfAlignmentData.h"
 #include <wtf/Borrow.h>
 
 namespace WebCore::GridLayoutFunctions {
@@ -206,10 +207,11 @@ bool isSubgridReversedDirection(const RenderGrid& grid, Style::GridTrackSizingDi
     return isFlippedDirection(grid, outerDirection) != isFlippedDirection(subgrid, subgridDirection);
 }
 
-unsigned alignmentContextForBaselineAlignment(const GridSpan& span, const ItemPosition& alignment)
+unsigned alignmentContextForBaselineAlignment(const RenderGrid& grid, const RenderBox& gridItem, Style::GridTrackSizingDirection direction, ItemPosition alignment)
 {
     ASSERT(alignment == ItemPosition::Baseline || alignment == ItemPosition::LastBaseline);
-    if (alignment == ItemPosition::Baseline)
+    auto span = grid.gridSpanForGridItem(gridItem, direction);
+    if (StyleSelfAlignmentData::resolvePositionalAlignment(alignment, Style::logicalAxis(direction), grid.writingMode(), gridItem.writingMode()) == ItemPosition::Start)
         return span.startLine();
     return span.endLine() - 1;
 }

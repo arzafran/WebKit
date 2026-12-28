@@ -49,51 +49,26 @@ LayoutUnit GridBaselineAlignment::logicalAscentForGridItem(const RenderBox& grid
         extraMarginsFromAncestorSubgrids = GridLayoutFunctions::extraMarginForSubgridAncestors(Style::GridTrackSizingDirection::Rows, gridItem);
 
     LayoutUnit ascent = ascentForGridItem(gridItem, alignmentContextType, position) + extraMarginsFromAncestorSubgrids.extraTrackStartMargin();
-    return (isDescentBaselineForGridItem(gridItem, alignmentContextType) || position == ItemPosition::LastBaseline) ? descentForGridItem(gridItem, ascent, alignmentContextType, extraMarginsFromAncestorSubgrids) : ascent;
+    return position == ItemPosition::LastBaseline ? descentForGridItem(gridItem, ascent, alignmentContextType, extraMarginsFromAncestorSubgrids) : ascent;
 }
 
 LayoutUnit GridBaselineAlignment::ascentForGridItem(const RenderBox& gridItem, Style::GridTrackSizingDirection alignmentContextType, ItemPosition position) const
 {
     ASSERT(position == ItemPosition::Baseline || position == ItemPosition::LastBaseline);
-    auto gridItemMargin = alignmentContextType == Style::GridTrackSizingDirection::Rows ? gridItem.marginBefore(m_writingMode) : gridItem.marginStart(m_writingMode);
-    CheckedRef gridStyle = gridItem.parent()->style();
-
-    auto baseline = 0_lu;
-    if (alignmentContextType == Style::GridTrackSizingDirection::Rows) {
-        auto alignmentContextDirection = [&] {
-            return gridStyle->writingMode().isHorizontal() ? BoxAxis::Horizontal : BoxAxis::Vertical;
-        };
-
-        if (!isParallelToAlignmentAxisForGridItem(gridItem, alignmentContextType)) {
-            auto gridWritingMode = gridStyle->writingMode();
-            return gridItemMargin + BaselineAlignment::synthesizedBaseline(gridItem, BaselineAlignment::dominantBaseline(gridWritingMode),
-                gridWritingMode, alignmentContextDirection(), BaselineSynthesisEdge::BorderBox);
+    auto isParallel = isParallelToAlignmentAxisForGridItem(gridItem, alignmentContextType);
+    auto gridItemMargin = isParallel ? gridItem.marginBefore(gridItem.writingMode())
+        : alignmentContextType == Style::GridTrackSizingDirection::Rows ? gridItem.marginBefore(m_writingMode) : gridItem.marginStart(m_writingMode);
+    if (isParallel) {
+        auto baseline = position == ItemPosition::Baseline ? gridItem.firstLineBaseline() : gridItem.lastLineBaseline();
+        if (baseline) {
+            return gridItemMargin + *baseline;
         }
-        auto ascent = position == ItemPosition::Baseline ? gridItem.firstLineBaseline() : gridItem.lastLineBaseline();
-        if (!ascent) {
-            auto gridWritingMode = gridStyle->writingMode();
-            return gridItemMargin + BaselineAlignment::synthesizedBaseline(gridItem, BaselineAlignment::dominantBaseline(gridWritingMode),
-                gridWritingMode, alignmentContextDirection(), BaselineSynthesisEdge::BorderBox);
-        }
-        baseline = *ascent;
-    } else {
-        auto firstOrLastLineBaseline = std::optional<LayoutUnit> { };
-        if (isParallelToAlignmentAxisForGridItem(gridItem, alignmentContextType))
-            firstOrLastLineBaseline = position == ItemPosition::Baseline ? gridItem.firstLineBaseline() : gridItem.lastLineBaseline();
-
-        // We take border-box's under edge if no valid baseline.
-        if (!firstOrLastLineBaseline) {
-            ASSERT(!gridItem.needsLayout());
-            if (isVerticalAlignmentContext(alignmentContextType))
-                return m_writingMode.isBlockFlipped() ? gridItemMargin + gridItem.borderBoxSize().width().toInt() : gridItemMargin;
-            auto gridWritingMode = gridStyle->writingMode();
-            return gridItemMargin + BaselineAlignment::synthesizedBaseline(gridItem, BaselineAlignment::dominantBaseline(gridWritingMode),
-                gridWritingMode, BoxAxis::Horizontal, BaselineSynthesisEdge::BorderBox);
-        }
-        baseline = *firstOrLastLineBaseline;
     }
 
-    return gridItemMargin + baseline;
+    auto axis = alignmentContextType == Style::GridTrackSizingDirection::Rows ? LogicalBoxAxis::Inline : LogicalBoxAxis::Block;
+    auto writingMode = BaselineAlignment::usedWritingModeForBaselineAlignment(axis, m_writingMode, gridItem.writingMode());
+    auto direction = isVerticalAlignmentContext(alignmentContextType) ? BoxAxis::Vertical : BoxAxis::Horizontal;
+    return gridItemMargin + BaselineAlignment::synthesizedBaseline(gridItem, BaselineAlignment::dominantBaseline(m_writingMode), writingMode, direction, BaselineSynthesisEdge::BorderBox);
 }
 
 LayoutUnit GridBaselineAlignment::descentForGridItem(const RenderBox& gridItem, LayoutUnit ascent, Style::GridTrackSizingDirection alignmentContextType, ExtraMarginsFromSubgrids extraMarginsFromAncestorSubgrids) const
@@ -102,13 +77,6 @@ LayoutUnit GridBaselineAlignment::descentForGridItem(const RenderBox& gridItem, 
     if (isParallelToAlignmentAxisForGridItem(gridItem, alignmentContextType))
         return extraMarginsFromAncestorSubgrids.extraTotalMargin() + gridItem.marginLogicalHeight() + gridItem.logicalHeight() - ascent;
     return gridItem.marginLogicalWidth() + gridItem.logicalWidth() - ascent;
-}
-
-bool GridBaselineAlignment::isDescentBaselineForGridItem(const RenderBox& gridItem, Style::GridTrackSizingDirection alignmentContextType) const
-{
-    return isVerticalAlignmentContext(alignmentContextType)
-        && ((gridItem.writingMode().isBlockFlipped() && !m_writingMode.isBlockFlipped())
-            || (gridItem.writingMode().isLineInverted() && m_writingMode.isBlockFlipped()));
 }
 
 bool GridBaselineAlignment::isVerticalAlignmentContext(Style::GridTrackSizingDirection alignmentContextType) const

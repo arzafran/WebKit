@@ -2115,7 +2115,7 @@ const RenderBox* RenderGrid::baselineGridItem(ItemPosition alignment) const
             // If an item participates in baseline alignment, we select such item.
             if (isBaselineAlignmentForGridItem(gridItem, Style::GridTrackSizingDirection::Rows)) {
                 auto gridItemAlignment = selfAlignmentForGridItem(gridItem, LogicalBoxAxis::Block, protect(style())).position();
-                if (rowIndexDeterminingBaseline == GridLayoutFunctions::alignmentContextForBaselineAlignment(gridSpanForGridItem(gridItem, Style::GridTrackSizingDirection::Rows), gridItemAlignment)) {
+                if (rowIndexDeterminingBaseline == GridLayoutFunctions::alignmentContextForBaselineAlignment(*this, gridItem, Style::GridTrackSizingDirection::Rows, gridItemAlignment)) {
                     // FIXME: self-baseline and content-baseline alignment not implemented yet.
                     return weakGridItem.get();
                 }
@@ -2226,13 +2226,14 @@ GridAxisPosition RenderGrid::rowAxisPositionForGridItem(const RenderBox& gridIte
         ? writingMode().isInlineLeftToRight() == gridItem.writingMode().isAnyLeftToRight()
         : writingMode().isInlineTopToBottom() == gridItem.writingMode().isAnyTopToBottom();
 
-    switch (selfAlignmentForGridItem(gridItem, LogicalBoxAxis::Inline, protect(style())).position()) {
+    switch (auto alignment = selfAlignmentForGridItem(gridItem, LogicalBoxAxis::Inline, protect(style())).position()) {
     case ItemPosition::SelfStart:
-        // self-start is based on the grid item's inline-flow direction.
         return hasSameDirection ? GridAxisPosition::GridAxisStart : GridAxisPosition::GridAxisEnd;
     case ItemPosition::SelfEnd:
-        // self-end is based on the grid item's inline-flow direction.
         return hasSameDirection ? GridAxisPosition::GridAxisEnd : GridAxisPosition::GridAxisStart;
+    case ItemPosition::Baseline:
+    case ItemPosition::LastBaseline:
+        return StyleSelfAlignmentData::resolvePositionalAlignment(alignment, LogicalBoxAxis::Inline, writingMode(), gridItem.writingMode()) == ItemPosition::Start ? GridAxisPosition::GridAxisStart : GridAxisPosition::GridAxisEnd;
     case ItemPosition::Left:
         // Aligns the alignment subject to be flush with the alignment container's 'line-left' edge.
         // We want the physical 'left' side, so we have to take account, container's inline-flow direction.
@@ -2254,16 +2255,6 @@ GridAxisPosition RenderGrid::rowAxisPositionForGridItem(const RenderBox& gridIte
         return GridAxisPosition::GridAxisEnd;
     case ItemPosition::Stretch:
         return GridAxisPosition::GridAxisStart;
-    case ItemPosition::Baseline:
-        // FIXME: Handle non-inline matching orthogonal grid items properly.
-        if (GridLayoutFunctions::isOrthogonalGridItem(*this, gridItem) && !WritingMode().isInlineMatchingAny(gridItem.writingMode()))
-            return GridAxisPosition::GridAxisStart;
-        return hasSameDirection ? GridAxisPosition::GridAxisStart : GridAxisPosition::GridAxisEnd;
-    case ItemPosition::LastBaseline:
-        // FIXME: Handle non-inline matching orthogonal grid items properly.
-        if (GridLayoutFunctions::isOrthogonalGridItem(*this, gridItem) && !WritingMode().isInlineMatchingAny(gridItem.writingMode()))
-            return GridAxisPosition::GridAxisStart;
-        return hasSameDirection ? GridAxisPosition::GridAxisEnd : GridAxisPosition::GridAxisStart;
     case ItemPosition::Legacy:
     case ItemPosition::Auto:
     case ItemPosition::Normal:

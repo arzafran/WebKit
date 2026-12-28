@@ -85,7 +85,7 @@ NODELETE bool isFlippedDirection(const RenderGrid&, Style::GridTrackSizingDirect
 NODELETE bool isSubgridReversedDirection(const RenderGrid&, Style::GridTrackSizingDirection outerDirection, const RenderGrid& subgrid);
 ExtraMarginsFromSubgrids extraMarginForSubgridAncestors(Style::GridTrackSizingDirection, const RenderBox& gridItem);
 
-NODELETE unsigned alignmentContextForBaselineAlignment(const GridSpan&, const ItemPosition& alignment);
+NODELETE unsigned alignmentContextForBaselineAlignment(const RenderGrid&, const RenderBox&, Style::GridTrackSizingDirection, ItemPosition);
 
 NODELETE bool hasAutoMarginsInColumnAxis(const RenderBox&, WritingMode parentWritingMode);
 NODELETE bool hasAutoMarginsInRowAxis(const RenderBox&, WritingMode parentWritingMode);

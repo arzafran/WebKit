@@ -1322,8 +1322,7 @@ void GridTrackSizingAlgorithm::updateBaselineAlignmentContext(const RenderBox& g
     ASSERT(canParticipateInBaselineAlignment(gridItem, alignmentContextType));
 
     auto align = baselineAlignmentPositionForGridItem(gridItem, alignmentContextType);
-    const auto& span = m_renderGrid->gridSpanForGridItem(gridItem, alignmentContextType);
-    auto alignmentContext = GridLayoutFunctions::alignmentContextForBaselineAlignment(span, align);
+    auto alignmentContext = GridLayoutFunctions::alignmentContextForBaselineAlignment(*m_renderGrid, gridItem, alignmentContextType, align);
     m_baselineAlignment.updateBaselineAlignmentContext(align, alignmentContext, gridItem, alignmentContextType);
 }
 
@@ -1352,8 +1351,7 @@ LayoutUnit GridTrackSizingAlgorithm::baselineOffsetForGridItem(const RenderBox& 
         return LayoutUnit();
 
     auto align = baselineAlignmentPositionForGridItem(gridItem, alignmentContextType);
-    const auto& span = m_renderGrid->gridSpanForGridItem(gridItem, alignmentContextType);
-    auto alignmentContext = GridLayoutFunctions::alignmentContextForBaselineAlignment(span, align);
+    auto alignmentContext = GridLayoutFunctions::alignmentContextForBaselineAlignment(*m_renderGrid, gridItem, alignmentContextType, align);
     return m_baselineAlignment.baselineOffsetForGridItem(align, alignmentContext, gridItem, alignmentContextType);
 }
 
