@@ -59,6 +59,24 @@ Vector<PseudoClassInvalidationKey, 4> makePseudoClassInvalidationKeys(CSSSelecto
     return keys;
 };
 
+// The scopes that ElementRuleCollector::matchPartPseudoElementRulesForScope() collects ::part() rules from.
+static bool mayMatchPartRuleWithPseudoClass(Element& part, CSSSelector::PseudoClass pseudoClass)
+{
+    if (part.partNames().isEmpty() || !part.isInShadowTree())
+        return false;
+
+    for (RefPtr element = &part; element; element = element->shadowHost()) {
+        auto& ruleSets = protect(Scope::forNode(*element))->resolver().ruleSets();
+        if (ruleSets.features().pseudoClasses.contains(pseudoClass)
+            && ruleSets.hasMatchingUserOrAuthorStyle([](auto& style) { return !style.partPseudoElementRules().isEmpty(); }))
+            return true;
+
+        if (element != &part && protect(element->shadowRoot())->partMappings().isEmpty())
+            return false;
+    }
+    return false;
+}
+
 void PseudoClassChangeInvalidation::computeInvalidation(CSSSelector::PseudoClass pseudoClass, Invalidator::MatchChange matchChange, InvalidationScope invalidationScope, std::span<const AtomString> customStates)
 {
     bool shouldInvalidateCurrent = false;
@@ -76,7 +94,7 @@ void PseudoClassChangeInvalidation::computeInvalidation(CSSSelector::PseudoClass
         m_element->invalidateStyleForSubtree();
     }
 
-    if (shouldInvalidateCurrent)
+    if (shouldInvalidateCurrent || mayMatchPartRuleWithPseudoClass(*m_element, pseudoClass))
         m_element->invalidateStyle();
 
     if (pseudoClass == CSSSelector::PseudoClass::State) {
