@@ -257,9 +257,6 @@ void FixedTableLayout::layout()
     float totalPercent = 0;
 
     // Compute requirements and try to satisfy fixed and percent widths.
-    // Percentages are of the table's width, so for example
-    // for a table width of 100px with columns (40px, 10%), the 10% compute
-    // to 10px here, and will scale up to 20px in the final (80px, 20px).
     for (unsigned i = 0; i < nEffCols; i++) {
         if (auto fixedWidth = m_width[i].tryFixed()) {
             // We zoomed the widths inside of calcWidthArray so here we pass in a zoom
@@ -282,17 +279,15 @@ void FixedTableLayout::layout()
         // If there are no auto columns, or if the total is too wide, take
         // what we have and scale it to fit as necessary.
         if (totalWidth != tableLogicalWidth) {
-            // Fixed widths only scale up
+            // https://drafts.csswg.org/css-tables-3/#distributing-width-to-columns
             if (totalFixedWidth && totalWidth < tableLogicalWidth) {
-                totalFixedWidth = 0;
+                float remainingForFixed = tableLogicalWidth - totalPercentWidth;
                 for (unsigned i = 0; i < nEffCols; i++) {
-                    if (m_width[i].isFixed()) {
-                        calcWidth[i] = calcWidth[i] * tableLogicalWidth / totalWidth;
-                        totalFixedWidth += calcWidth[i];
-                    }
+                    if (m_width[i].isFixed())
+                        calcWidth[i] = calcWidth[i] * remainingForFixed / totalFixedWidth;
                 }
-            }
-            if (totalPercent) {
+                totalFixedWidth = remainingForFixed;
+            } else if (totalPercent) {
                 // Distribute the space left after fixed columns to the percentage columns in
                 // proportion to their desired width (the resolved percentage plus any reserved
                 // border and padding). When no border/padding is reserved this reduces to
