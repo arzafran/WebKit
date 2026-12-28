@@ -52,7 +52,7 @@ public:
     Element& element() { return m_element; }
     const Element& element() const { return m_element; }
 
-    bool prepareScript(const TextPosition& scriptStartPosition = TextPosition());
+    bool prepareScript(const TextPosition& scriptStartPosition = TextPosition(), const Document* parserDocument = nullptr);
 
     void markAlreadyStarted() { m_alreadyStarted = true; }
 

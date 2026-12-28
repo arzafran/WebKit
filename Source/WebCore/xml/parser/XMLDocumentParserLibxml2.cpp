@@ -1020,7 +1020,7 @@ void XMLDocumentParser::endElementNs()
 
     Ref document = *this->document();
     document->performMicrotaskCheckpoint();
-    if (scriptElement->prepareScript(m_scriptStartPosition)) {
+    if (scriptElement->prepareScript(m_scriptStartPosition, document.ptr())) {
         if (scriptElement->readyToBeParserExecuted()) {
             if (!document->haveStylesheetsLoaded()) {
                 m_scriptWaitingForStylesheets = PendingScript::create(*scriptElement, m_scriptStartPosition);

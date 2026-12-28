@@ -209,7 +209,7 @@ std::optional<ScriptType> ScriptElement::determineScriptType() const
 }
 
 // https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
-bool ScriptElement::prepareScript(const TextPosition& scriptStartPosition)
+bool ScriptElement::prepareScript(const TextPosition& scriptStartPosition, const Document* parserDocument)
 {
     if (m_alreadyStarted)
         return false;
@@ -260,8 +260,11 @@ bool ScriptElement::prepareScript(const TextPosition& scriptStartPosition)
 
     m_alreadyStarted = true;
 
-    // FIXME: If script is parser inserted, verify it's still in the original document.
     Ref document = element->document();
+
+    // If parser document is non-null, and parser document is not equal to el's preparation-time document, then return.
+    if (wasParserInserted && parserDocument && parserDocument != document.ptr())
+        return false;
 
     // FIXME: Eventually we'd like to evaluate scripts which are inserted into a
     // viewless document but this'll do for now.

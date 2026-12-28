@@ -243,17 +243,19 @@ void HTMLScriptRunner::runScript(ScriptElement& scriptElement, const TextPositio
     ASSERT(m_document);
     ASSERT(!hasParserBlockingScript());
 
+    RefPtr document = m_document;
+
     // FIXME: This may be too agressive as we always deliver mutations at
     // every script element, even if it's not ready to execute yet. There's
     // unfortunately no obvious way to tell if prepareScript is going to
     // execute the script before calling it.
-    if (RefPtr document = m_document; document && document->hasBrowsingContext() && !isExecutingScript())
+    if (document && document->hasBrowsingContext() && !isExecutingScript())
         document->performMicrotaskCheckpoint();
 
     InsertionPointRecord insertionPointRecord(m_host.inputStream());
     NestingLevelIncrementer nestingLevelIncrementer(m_scriptNestingLevel);
 
-    scriptElement.prepareScript(scriptStartPosition);
+    scriptElement.prepareScript(scriptStartPosition, document.get());
 
     if (!scriptElement.willBeParserExecuted())
         return;
