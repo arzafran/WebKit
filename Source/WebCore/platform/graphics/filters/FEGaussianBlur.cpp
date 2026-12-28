@@ -49,8 +49,8 @@ Ref<FEGaussianBlur> FEGaussianBlur::create(float x, float y, EdgeModeType edgeMo
 
 FEGaussianBlur::FEGaussianBlur(float x, float y, EdgeModeType edgeMode, ColorSpace colorSpace)
     : FilterEffect(FilterEffect::Type::FEGaussianBlur, colorSpace)
-    , m_stdX(x)
-    , m_stdY(y)
+    , m_stdX(std::max(0.0f, x))
+    , m_stdY(std::max(0.0f, y))
     , m_edgeMode(edgeMode)
 {
 }
@@ -65,6 +65,7 @@ bool FEGaussianBlur::operator==(const FEGaussianBlur& other) const
 
 bool FEGaussianBlur::setStdDeviationX(float stdX)
 {
+    stdX = std::max(0.0f, stdX);
     if (m_stdX == stdX)
         return false;
     m_stdX = stdX;
@@ -73,6 +74,7 @@ bool FEGaussianBlur::setStdDeviationX(float stdX)
 
 bool FEGaussianBlur::setStdDeviationY(float stdY)
 {
+    stdY = std::max(0.0f, stdY);
     if (m_stdY == stdY)
         return false;
     m_stdY = stdY;

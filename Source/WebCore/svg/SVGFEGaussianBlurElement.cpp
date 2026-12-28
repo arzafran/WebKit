@@ -98,14 +98,7 @@ void SVGFEGaussianBlurElement::svgAttributeChanged(const QualifiedName& attrName
         updateSVGRendererForElementChange();
         break;
     }
-    case AttributeNames::stdDeviationAttr: {
-        if (stdDeviationX() < 0 || stdDeviationY() < 0) {
-            InstanceInvalidationGuard guard(*this);
-            markFilterEffectForRebuild();
-            return;
-        }
-        [[fallthrough]];
-    }
+    case AttributeNames::stdDeviationAttr:
     case AttributeNames::edgeModeAttr: {
         InstanceInvalidationGuard guard(*this);
         primitiveAttributeChanged(attrName);
@@ -136,23 +129,17 @@ bool SVGFEGaussianBlurElement::setFilterEffectAttribute(FilterEffect& effect, co
 
 bool SVGFEGaussianBlurElement::isIdentity() const
 {
-    return !stdDeviationX() && !stdDeviationY();
+    return stdDeviationX() <= 0 && stdDeviationY() <= 0;
 }
 
 IntOutsets SVGFEGaussianBlurElement::outsets(const FloatRect& targetBoundingBox, SVGUnitTypes::SVGUnitType primitiveUnits) const
 {
-    if (stdDeviationX() < 0 || stdDeviationY() < 0)
-        return { };
-
-    auto stdDeviation = SVGFilterRenderer::calculateResolvedSize({ stdDeviationX(), stdDeviationY() }, targetBoundingBox, primitiveUnits);
+    auto stdDeviation = SVGFilterRenderer::calculateResolvedSize({ std::max(0.0f, stdDeviationX()), std::max(0.0f, stdDeviationY()) }, targetBoundingBox, primitiveUnits);
     return FEGaussianBlur::calculateOutsets(stdDeviation);
 }
 
 RefPtr<FilterEffect> SVGFEGaussianBlurElement::createFilterEffect(const FilterEffectVector&, const GraphicsContext&) const
 {
-    if (stdDeviationX() < 0 || stdDeviationY() < 0)
-        return nullptr;
-
     return FEGaussianBlur::create(stdDeviationX(), stdDeviationY(), edgeMode());
 }
 

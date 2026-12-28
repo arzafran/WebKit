@@ -44,8 +44,8 @@ Ref<FEDropShadow> FEDropShadow::create(float stdX, float stdY, float dx, float d
 
 FEDropShadow::FEDropShadow(float stdX, float stdY, float dx, float dy, const Color& shadowColor, float shadowOpacity, ColorSpace colorSpace)
     : FilterEffect(FilterEffect::Type::FEDropShadow, colorSpace)
-    , m_stdX(stdX)
-    , m_stdY(stdY)
+    , m_stdX(std::max(0.0f, stdX))
+    , m_stdY(std::max(0.0f, stdY))
     , m_dx(dx)
     , m_dy(dy)
     , m_shadowColor(shadowColor)
@@ -66,6 +66,7 @@ bool FEDropShadow::operator==(const FEDropShadow& other) const
 
 bool FEDropShadow::setStdDeviationX(float stdX)
 {
+    stdX = std::max(0.0f, stdX);
     if (m_stdX == stdX)
         return false;
     m_stdX = stdX;
@@ -74,6 +75,7 @@ bool FEDropShadow::setStdDeviationX(float stdX)
 
 bool FEDropShadow::setStdDeviationY(float stdY)
 {
+    stdY = std::max(0.0f, stdY);
     if (m_stdY == stdY)
         return false;
     m_stdY = stdY;

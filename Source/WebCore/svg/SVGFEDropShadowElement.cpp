@@ -100,14 +100,7 @@ void SVGFEDropShadowElement::svgAttributeChanged(const QualifiedName& attrName)
         updateSVGRendererForElementChange();
         break;
     }
-    case AttributeNames::stdDeviationAttr: {
-        if (stdDeviationX() < 0 || stdDeviationY() < 0) {
-            InstanceInvalidationGuard guard(*this);
-            markFilterEffectForRebuild();
-            return;
-        }
-        [[fallthrough]];
-    }
+    case AttributeNames::stdDeviationAttr:
     case AttributeNames::dxAttr:
     case AttributeNames::dyAttr: {
         InstanceInvalidationGuard guard(*this);
@@ -146,7 +139,7 @@ bool SVGFEDropShadowElement::setFilterEffectAttribute(FilterEffect& filterEffect
 
 bool SVGFEDropShadowElement::isIdentity() const
 {
-    return !stdDeviationX() && !stdDeviationY() && !dx() && !dy();
+    return stdDeviationX() <= 0 && stdDeviationY() <= 0 && !dx() && !dy();
 }
 
 bool SVGFEDropShadowElement::taintsOrigin() const
@@ -160,11 +153,8 @@ bool SVGFEDropShadowElement::taintsOrigin() const
 
 IntOutsets SVGFEDropShadowElement::outsets(const FloatRect& targetBoundingBox, SVGUnitTypes::SVGUnitType primitiveUnits) const
 {
-    if (stdDeviationX() < 0 || stdDeviationY() < 0)
-        return { };
-
     auto offset = SVGFilterRenderer::calculateResolvedSize({ dx(), dy() }, targetBoundingBox, primitiveUnits);
-    auto stdDeviation = SVGFilterRenderer::calculateResolvedSize({ stdDeviationX(), stdDeviationY() }, targetBoundingBox, primitiveUnits);
+    auto stdDeviation = SVGFilterRenderer::calculateResolvedSize({ std::max(0.0f, stdDeviationX()), std::max(0.0f, stdDeviationY()) }, targetBoundingBox, primitiveUnits);
     return FEDropShadow::calculateOutsets(offset, stdDeviation);
 }
 
@@ -172,9 +162,6 @@ RefPtr<FilterEffect> SVGFEDropShadowElement::createFilterEffect(const FilterEffe
 {
     CheckedPtr renderer = this->renderer();
     if (!renderer)
-        return nullptr;
-
-    if (stdDeviationX() < 0 || stdDeviationY() < 0)
         return nullptr;
 
     CheckedRef style = renderer->style();
