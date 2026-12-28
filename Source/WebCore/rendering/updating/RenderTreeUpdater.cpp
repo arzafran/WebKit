@@ -640,15 +640,21 @@ bool RenderTreeUpdater::textRendererIsNeeded(const Text& textNode)
         return false;
     if (!textNode.containsOnlyASCIIWhitespace())
         return true;
-    if (is<RenderText>(renderingParent.previousChildRenderer))
+    CheckedPtr previousRenderer = renderingParent.previousChildRenderer;
+    if (is<RenderText>(previousRenderer))
         return true;
     // This text node has nothing but white space. We may still need a renderer in some cases.
-    if (parentRenderer.isRenderTable() || parentRenderer.isRenderTableRow() || parentRenderer.isRenderTableSection() || parentRenderer.isRenderTableCol() || parentRenderer.isRenderFrameSet() || parentRenderer.isRenderGrid() || parentRenderer.isRenderFlexibleBox())
+    if (parentRenderer.isRenderTable() || parentRenderer.isRenderTableRow() || parentRenderer.isRenderTableSection()) {
+        // https://drafts.csswg.org/css-tables-3/#consecutive-boxes
+        // White space between inline boxes in the same anonymous cell participates in inline layout.
+        CheckedPtr previousParent = previousRenderer ? previousRenderer->parent() : nullptr;
+        return previousParent && previousParent->isRenderTableCell() && previousParent->isAnonymous() && previousRenderer->isInline();
+    }
+    if (parentRenderer.isRenderTableCol() || parentRenderer.isRenderFrameSet() || parentRenderer.isRenderGrid() || parentRenderer.isRenderFlexibleBox())
         return false;
     if (parentRenderer.style().preserveNewline()) // pre/pre-wrap/pre-line always make renderers.
         return true;
 
-    CheckedPtr previousRenderer = renderingParent.previousChildRenderer;
     if (previousRenderer && previousRenderer->isBR()) // <span><br/> <br/></span>
         return false;
 
