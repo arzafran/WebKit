@@ -1409,7 +1409,10 @@ template<GridTrackSizingDirection direction> Ref<CSSValue> extractGridTemplateVa
 
     CheckedPtr renderGrid = dynamicDowncast<RenderGrid>(state.renderer);
 
-    auto& tracks = state.style->gridTemplateList(direction);
+    // https://drafts.csswg.org/css-grid-2/#subgrid-listing
+    // A standalone axis uses 'none', including its implicit tracks in the resolved value.
+    auto& specifiedTracks = state.style->gridTemplateList(direction);
+    auto& tracks = specifiedTracks.subgrid && renderGrid && !renderGrid->isSubgrid(direction) ? ComputedStyle::defaultStyleSingleton().gridTemplateList(direction) : specifiedTracks;
     auto& trackSizes = tracks.sizes;
     auto& autoRepeatTrackSizes = tracks.autoRepeatSizes;
     bool isSubgrid = tracks.subgrid;
@@ -1426,9 +1429,7 @@ template<GridTrackSizingDirection direction> Ref<CSSValue> extractGridTemplateVa
 
     // If the element is a grid container, the resolved value is the used value,
     // specifying track sizes in pixels and expanding the repeat() notation.
-    // If subgrid was specified, but the element isn't a subgrid (due to not having
-    // an appropriate grid parent), then we fall back to using the specified value.
-    if (renderGrid && (!isSubgrid || renderGrid->isSubgrid(direction))) {
+    if (renderGrid) {
         if (isSubgrid) {
             CSS::GridSubgrid subgrid;
 
