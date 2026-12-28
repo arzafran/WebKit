@@ -1081,32 +1081,88 @@ void RenderLayerBacking::updateBackdropFiltersGeometry()
     if (!shouldUpdateBackdropFiltersGeometry)
         return;
 
-    CheckedPtr renderBox = dynamicDowncast<RenderBox>(this->renderer());
-    if (!renderBox)
-        return;
-
+    CheckedRef renderer = this->renderer();
     Ref graphicsLayer = *m_graphicsLayer;
+    auto contentOffset = contentOffsetInCompositingLayer();
+    auto scaleFactor = pixelSnappingScaleFactor();
     FloatRoundedRect backdropFiltersRect;
-    if (renderBox->style().border().hasBorderRadius() && !renderBox->hasClip()) {
-        auto borderShape = Paint::BorderShapePainter::shapeForBorderRect(renderBox->usedStyle(), renderBox->borderBoxRect());
-        auto roundedBoxRect = borderShape.deprecatedRoundedRect();
-        roundedBoxRect.move(contentOffsetInCompositingLayer());
-        backdropFiltersRect = roundedBoxRect.pixelSnappedRoundedRectForPainting(pixelSnappingScaleFactor());
 
-        if (renderBox->style().border().hasNonRoundCornerShape()) {
-            auto shapePath = borderShape.pathForOuterShape(pixelSnappingScaleFactor());
-            shapePath.translate(FloatSize { contentOffsetInCompositingLayer() });
-            graphicsLayer->setBackdropFiltersShapePath(shapePath);
-        } else
-            graphicsLayer->setBackdropFiltersShapePath({ });
-    } else {
+    auto updateSingleRectGeometry = [&](LayoutRect boxRect) {
+        if (renderer->style().border().hasBorderRadius() && !renderer->hasClip()) {
+            auto borderShape = Paint::BorderShapePainter::shapeForBorderRect(renderer->usedStyle(), boxRect);
+            auto roundedBoxRect = borderShape.deprecatedRoundedRect();
+            roundedBoxRect.move(contentOffset);
+            backdropFiltersRect = roundedBoxRect.pixelSnappedRoundedRectForPainting(scaleFactor);
+
+            if (renderer->style().border().hasNonRoundCornerShape()) {
+                auto shapePath = borderShape.pathForOuterShape(scaleFactor);
+                shapePath.translate(FloatSize { contentOffset });
+                graphicsLayer->setBackdropFiltersShapePath(shapePath);
+            } else
+                graphicsLayer->setBackdropFiltersShapePath({ });
+            return;
+        }
+
+        boxRect.move(contentOffset);
+        backdropFiltersRect = FloatRoundedRect(snapRectToDevicePixels(boxRect, scaleFactor));
+        graphicsLayer->setBackdropFiltersShapePath({ });
+    };
+
+    if (CheckedPtr renderBox = dynamicDowncast<RenderBox>(renderer.get())) {
         auto boxRect = renderBox->borderBoxRect();
         if (renderBox->hasClip())
             boxRect.intersect(renderBox->clipRect({ }));
-        boxRect.move(contentOffsetInCompositingLayer());
-        backdropFiltersRect = FloatRoundedRect(snapRectToDevicePixels(boxRect, pixelSnappingScaleFactor()));
-        graphicsLayer->setBackdropFiltersShapePath({ });
-    }
+        updateSingleRectGeometry(boxRect);
+    } else if (CheckedPtr inlineBox = dynamicDowncast<RenderBoxModelObject>(renderer.get()); inlineBox && inlineBox->isInlineBox()) {
+        bool hasFlippedBlocks = inlineBox->view().frameView().hasFlippedBlockRenderers();
+        CheckedPtr containingBlock = hasFlippedBlocks ? inlineBox->containingBlock() : nullptr;
+
+        Vector<LayoutRect> fragmentRects;
+        for (auto& fragment : inlineBox->localBorderBoxRects()) {
+            LayoutRect boxRect { fragment };
+            if (containingBlock)
+                containingBlock->blockStartRelativeToPhysical(boxRect);
+            if (!boxRect.isEmpty())
+                fragmentRects.append(boxRect);
+        }
+
+        if (fragmentRects.isEmpty()) {
+            graphicsLayer->setBackdropFiltersShapePath({ });
+            graphicsLayer->setBackdropFiltersRect(FloatRoundedRect { });
+            return;
+        }
+
+        if (fragmentRects.size() == 1)
+            updateSingleRectGeometry(fragmentRects.first());
+        else {
+            LayoutRect boundingRect;
+            Path shapePath;
+            bool hasBorderRadius = renderer->style().border().hasBorderRadius();
+            bool hasNonRoundCornerShape = hasBorderRadius && renderer->style().border().hasNonRoundCornerShape();
+            for (auto boxRect : fragmentRects) {
+                boundingRect.unite(boxRect);
+                if (hasBorderRadius) {
+                    auto borderShape = Paint::BorderShapePainter::shapeForBorderRect(renderer->usedStyle(), boxRect);
+                    if (hasNonRoundCornerShape) {
+                        auto fragmentPath = borderShape.pathForOuterShape(scaleFactor);
+                        fragmentPath.translate(FloatSize { contentOffset });
+                        shapePath.addPath(fragmentPath, { });
+                    } else {
+                        auto roundedBoxRect = borderShape.deprecatedRoundedRect();
+                        roundedBoxRect.move(contentOffset);
+                        shapePath.addRoundedRect(roundedBoxRect.pixelSnappedRoundedRectForPainting(scaleFactor));
+                    }
+                } else {
+                    boxRect.move(contentOffset);
+                    shapePath.addRect(snapRectToDevicePixels(boxRect, scaleFactor));
+                }
+            }
+            boundingRect.move(contentOffset);
+            backdropFiltersRect = FloatRoundedRect(snapRectToDevicePixels(boundingRect, scaleFactor));
+            graphicsLayer->setBackdropFiltersShapePath(shapePath);
+        }
+    } else
+        return;
 
     graphicsLayer->setBackdropFiltersRect(backdropFiltersRect);
 }
