@@ -2349,6 +2349,10 @@ LayoutUnit RenderBlockFlow::adjustBlockChildForPagination(LayoutUnit logicalTopA
         paginationStrut = unsplittableAdjustmentDelta;
     } else if (childRenderBlock && childRenderBlock->paginationStrut())
         paginationStrut = childRenderBlock->paginationStrut();
+    else if (childRenderBlock && !childRenderBlock->firstChild() && childLogicalHeight && childLogicalHeight == childRenderBlock->borderAndPaddingLogicalHeight()) {
+        // Without content there is no break point between the borders and the padding.
+        updateMinimumPageHeight(result, childLogicalHeight);
+    }
 
     if (paginationStrut) {
         // We are willing to propagate out to our parent block as long as we were at the top of the block prior
@@ -2592,6 +2596,45 @@ bool RenderBlockFlow::hasNextPage(LayoutUnit logicalOffset) const
     return (endFragment && fragment != endFragment);
 }
 
+LayoutUnit RenderBlockFlow::unbreakableSpaceAroundChild(const RenderBox& child, LayoutUnit logicalOffset) const
+{
+    // https://drafts.csswg.org/css-break/#possible-breaks
+    // Break points are between siblings, or between the content edge of a box and its child content if there is a gap. There is
+    // none before a first child, or after a last child when the box is as tall as its content.
+    if (child.isFloatingOrOutOfFlowPositioned())
+        return 0_lu;
+
+    auto containerForBox = [](const RenderBlockFlow& box) -> CheckedPtr<const RenderBlockFlow> {
+        if (box.isRenderFragmentedFlow() || box.isFloatingOrOutOfFlowPositioned() || box.isWritingModeRoot())
+            return nullptr;
+        return dynamicDowncast<RenderBlockFlow>(box.parent());
+    };
+
+    auto space = 0_lu;
+    auto offset = logicalOffset;
+    CheckedPtr<const RenderBox> box = &child;
+    for (CheckedPtr<const RenderBlockFlow> container = this; container && !container->childrenInline(); container = containerForBox(*container)) {
+        if (box != &child)
+            offset = container->logicalTopForChild(*box);
+        if (box->previousInFlowSiblingBox() || box->usedStyle().clear() != UsedClear::None || container->containsFloats())
+            break;
+        space += offset;
+        box = container.get();
+    }
+    // Negative margins move the child up, but they don't make it any smaller.
+    space = std::max(0_lu, space);
+
+    box = &child;
+    for (CheckedPtr<const RenderBlockFlow> container = this; container && !container->childrenInline(); container = containerForBox(*container)) {
+        if (box->nextInFlowSiblingBox() || container->isRenderFragmentedFlow() || !container->style().logicalHeight().isAuto() || !container->style().logicalMinHeight().isAuto() || container->containsFloats())
+            break;
+        if (auto borderAndPaddingAfter = container->borderAndPaddingAfter())
+            space += std::max(0_lu, container->marginAfterForChild(*box)) + borderAndPaddingAfter;
+        box = container.get();
+    }
+    return space;
+}
+
 LayoutUnit RenderBlockFlow::adjustForUnsplittableChild(RenderBox& child, LayoutUnit logicalOffset, LayoutUnit childBeforeMargin, LayoutUnit childAfterMargin)
 {
     // When flexboxes are embedded inside a block flow, they don't perform any adjustments for unsplittable
@@ -2608,8 +2651,8 @@ LayoutUnit RenderBlockFlow::adjustForUnsplittableChild(RenderBox& child, LayoutU
     LayoutUnit childLogicalHeight = logicalHeightForChild(child) + childBeforeMargin + childAfterMargin;
     LayoutUnit pageLogicalHeight = pageLogicalHeightForOffset(logicalOffset);
     bool hasUniformPageLogicalHeight = !fragmentedFlow || fragmentedFlow->fragmentsHaveUniformLogicalHeight();
-    if (isUnsplittable)
-        updateMinimumPageHeight(logicalOffset, childLogicalHeight);
+    if (isUnsplittable && fragmentedFlow)
+        updateMinimumPageHeight(logicalOffset, childLogicalHeight + unbreakableSpaceAroundChild(child, logicalOffset));
     if (!pageLogicalHeight || (hasUniformPageLogicalHeight && childLogicalHeight > pageLogicalHeight)
         || !hasNextPage(logicalOffset))
         return logicalOffset;
