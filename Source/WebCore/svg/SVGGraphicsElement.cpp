@@ -28,6 +28,7 @@
 #include "LegacyRenderSVGPath.h"
 #include "LegacyRenderSVGResource.h"
 #include "RenderAncestorIterator.h"
+#include "RenderDescendantIterator.h"
 #include "RenderElement.h"
 #include "RenderElementStyleInlines.h"
 #include "RenderLayer.h"
@@ -35,6 +36,8 @@
 #include "RenderLayerSVGAdditionsInlines.h"
 #include "RenderObjectDocument.h"
 #include "RenderSVGHiddenContainer.h"
+#include "RenderSVGInline.h"
+#include "RenderSVGInlineText.h"
 #include "RenderSVGPath.h"
 #include "RenderSVGResourceContainer.h"
 #include "RenderSVGRoot.h"
@@ -96,6 +99,16 @@ FloatRect SVGGraphicsElement::computeBBox(SVGElement* element, StyleUpdateStrate
     CheckedPtr renderer = element->renderer();
     if (!renderer || renderer->isRenderSVGHiddenContainer() || renderer->objectBoundingBoxIsEmpty())
         return FloatRect();
+
+    // objectBoundingBox() is the box of the whole <text> here, since that is what objectBoundingBox units use.
+    if (CheckedPtr inlineRenderer = dynamicDowncast<RenderSVGInline>(*renderer)) {
+        FloatRect boundingBox;
+        for (CheckedRef descendant : descendantsOfType<RenderObject>(*inlineRenderer)) {
+            if (CheckedPtr text = dynamicDowncast<RenderSVGInlineText>(descendant))
+                boundingBox.unite(text->floatLinesBoundingBox());
+        }
+        return boundingBox;
+    }
 
     return renderer->objectBoundingBox();
 }
