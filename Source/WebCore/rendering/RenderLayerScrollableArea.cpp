@@ -1479,7 +1479,7 @@ void RenderLayerScrollableArea::paintOverflowControls(GraphicsContext& context, 
 {
     // Don't do anything if we have no overflow.
     auto& renderer = m_layer->renderer();
-    if (!renderer.hasNonVisibleOverflow())
+    if (!renderer.hasNonVisibleOverflow() || renderer.usedStyle().visibility() != UsedVisibility::Visible)
         return;
 
     if (!showsOverflowControls())

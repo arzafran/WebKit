@@ -2340,17 +2340,19 @@ void RenderLayerBacking::updateAfterDescendants()
     }
 
     graphicsLayer->setContentsVisible(m_owningLayer->hasVisibleContent() || hasVisibleNonCompositedDescendants());
-    if (RefPtr scrollContainerLayer = m_scrollContainerLayer) {
-        scrollContainerLayer->setContentsVisible(renderer().usedStyle().visibility() == UsedVisibility::Visible);
-
+    if (m_scrollContainerLayer || m_overflowControlsContainer) {
+        bool isVisible = renderer().usedStyle().visibility() == UsedVisibility::Visible;
         bool userInteractive = protect(renderer())->visibleToHitTesting();
-        scrollContainerLayer->setUserInteractionEnabled(userInteractive);
-        if (RefPtr layerForHorizontalScrollbar = m_layerForHorizontalScrollbar)
-            layerForHorizontalScrollbar->setUserInteractionEnabled(userInteractive);
-        if (RefPtr layerForVerticalScrollbar = m_layerForVerticalScrollbar)
-            layerForVerticalScrollbar->setUserInteractionEnabled(userInteractive);
-        if (RefPtr layerForScrollCorner = m_layerForScrollCorner)
-            layerForScrollCorner->setUserInteractionEnabled(userInteractive);
+        auto updateVisibility = [&](RefPtr<GraphicsLayer> layer) {
+            if (!layer)
+                return;
+            layer->setContentsVisible(isVisible);
+            layer->setUserInteractionEnabled(userInteractive);
+        };
+        updateVisibility(m_scrollContainerLayer);
+        updateVisibility(m_layerForHorizontalScrollbar);
+        updateVisibility(m_layerForVerticalScrollbar);
+        updateVisibility(m_layerForScrollCorner);
     }
 
 #if ENABLE(SPATIAL_PORTAL)
