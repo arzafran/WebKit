@@ -216,7 +216,7 @@ void SVGPatternElement::collectOwnPatternAttributes(PatternAttributes& attribute
         attributes.setPatternContentUnits(patternContentUnits());
 
     if (!attributes.hasPatternTransform()) {
-        if (auto transform = patternTransform().concatenate())
+        if (auto transform = SVGRenderSupport::paintServerTransform(*this, patternTransform()))
             attributes.setPatternTransform(*transform);
     }
 
@@ -226,7 +226,7 @@ void SVGPatternElement::collectOwnPatternAttributes(PatternAttributes& attribute
 
 AffineTransform SVGPatternElement::localCoordinateSpaceTransform(CTMScope) const
 {
-    return protect(patternTransform())->concatenate().value_or(identity);
+    return SVGRenderSupport::paintServerTransform(*this, patternTransform()).value_or(identity);
 }
 
 }

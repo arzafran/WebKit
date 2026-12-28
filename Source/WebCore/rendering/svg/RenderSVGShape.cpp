@@ -386,7 +386,7 @@ FloatRect RenderSVGShape::calculateStrokeBoundingBox() const
                 FloatRect strokeBoundingRect = nonScalingStrokePath(*m_path, nonScalingTransform).strokeBoundingRect(Function<void(GraphicsContext&)> { [this](GraphicsContext& context) {
                     SVGRenderSupport::applyStrokeStyleToContext(context, protect(style()), *this);
                 } });
-                strokeBoundingRect = inverse.value().mapRect(strokeBoundingRect);
+                strokeBoundingRect = SVGRenderSupport::mapNonScalingStrokeBoundingBox(*inverse, strokeBoundingRect);
                 strokeBoundingBox.unite(strokeBoundingRect);
             }
         } else {

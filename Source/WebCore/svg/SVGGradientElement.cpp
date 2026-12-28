@@ -34,6 +34,7 @@
 #include "NodeName.h"
 #include "RenderSVGResourceGradient.h"
 #include "SVGElementTypeHelpers.h"
+#include "SVGRenderSupport.h"
 #include "SVGStopElement.h"
 #include "Settings.h"
 #include "StyleResolver.h"
@@ -129,7 +130,7 @@ void SVGGradientElement::collectCommonGradientAttributes(GradientAttributes& att
         attributes.setGradientUnits(gradientUnits());
 
     if (!attributes.hasGradientTransform()) {
-        if (auto transform = gradientTransform().concatenate())
+        if (auto transform = SVGRenderSupport::paintServerTransform(*this, gradientTransform()))
             attributes.setGradientTransform(*transform);
     }
 

@@ -40,6 +40,7 @@ class RenderGeometryMap;
 class RenderLayerModelObject;
 class LegacyRenderSVGRoot;
 class SVGElement;
+class SVGTransformList;
 class TransformState;
 
 namespace Style {
@@ -97,6 +98,7 @@ public:
     static LayoutRepainter::CheckForRepaint checkForSVGRepaintDuringLayout(const RenderElement&);
 
     static FloatRect calculateApproximateStrokeBoundingBox(const RenderElement&, StrokeBoundingBoxPurpose = StrokeBoundingBoxPurpose::Painting);
+    static FloatRect mapNonScalingStrokeBoundingBox(const AffineTransform& inverse, const FloatRect&);
 
     NODELETE static void updateAncestorNonScalingStrokeCounts(RenderElement&, int delta);
 
@@ -106,6 +108,7 @@ public:
     NODELETE static void elementWillBeRemovedFromTree(RenderElement&);
 
     static AffineTransform legacyNonScalingStrokeTransform(const SVGElement&);
+    static std::optional<AffineTransform> paintServerTransform(const SVGElement&, const SVGTransformList&);
 
     // Shared between SVG renderers and resources.
     static void applyStrokeStyleToContext(GraphicsContext&, const Style::ComputedStyle&, const RenderElement&);

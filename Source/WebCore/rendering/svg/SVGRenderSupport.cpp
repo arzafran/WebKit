@@ -54,6 +54,8 @@
 #include "RenderObjectInlines.h"
 #include "RenderObjectTypeSwitch.h"
 #include "RenderSVGResourceClipper.h"
+#include "RenderSVGResourceGradient.h"
+#include "RenderSVGResourcePattern.h"
 #include "RenderSVGRoot.h"
 #include "RenderSVGShapeInlines.h"
 #include "RenderSVGText.h"
@@ -63,11 +65,15 @@
 #include "SVGResources.h"
 #include "SVGResourcesCache.h"
 #include "SVGSVGElement.h"
+#include "SVGTransformList.h"
 #include "Settings.h"
 #include "StyleComputedStyle+GettersInlines.h"
+#include "StyleTransformResolver.h"
 #include "TransformOperationData.h"
 #include "TransformState.h"
 #include "VisibleRectContext.h"
+#include <cmath>
+#include <limits>
 #include <numbers>
 
 #if ENABLE(ADAPTIVE_DARK_MODE)
@@ -629,6 +635,16 @@ void SVGRenderSupport::applyStrokeStyleToContext(GraphicsContext& context, const
     }
 }
 
+std::optional<AffineTransform> SVGRenderSupport::paintServerTransform(const SVGElement& element, const SVGTransformList& attribute)
+{
+    CheckedPtr renderer = element.renderer();
+    if (!renderer || renderer->style().transform().isNone())
+        return attribute.concatenate();
+
+    TransformOperationData data(renderer->transformReferenceBoxRect(), renderer.get());
+    return Style::TransformResolver::computeTransform(renderer->style(), data, { Style::TransformResolverOption::TransformOrigin }).toAffineTransform();
+}
+
 void SVGRenderSupport::styleChanged(RenderElement& renderer, const Style::ComputedStyle* oldStyle)
 {
     if (renderer.element() && renderer.element()->isSVGElement() && (!oldStyle || (renderer.style().usedBlendMode() != BlendMode::Normal) != (oldStyle->usedBlendMode() != BlendMode::Normal)))
@@ -638,6 +654,21 @@ void SVGRenderSupport::styleChanged(RenderElement& renderer, const Style::Comput
     bool hasNonScalingStroke = renderer.style().vectorEffect() == VectorEffect::NonScalingStroke;
     if (hadNonScalingStroke != hasNonScalingStroke)
         updateAncestorNonScalingStrokeCounts(renderer, hasNonScalingStroke ? 1 : -1);
+
+    if (oldStyle && (renderer.isLegacyRenderSVGResourceContainer() || renderer.isRenderSVGResourceContainer())
+        && (oldStyle->transform() != renderer.style().transform()
+            || oldStyle->transformOrigin() != renderer.style().transformOrigin()
+            || oldStyle->transformBox() != renderer.style().transformBox())) {
+        if (CheckedPtr gradient = dynamicDowncast<RenderSVGResourceGradient>(renderer))
+            gradient->invalidateGradient();
+        else if (CheckedPtr pattern = dynamicDowncast<RenderSVGResourcePattern>(renderer))
+            pattern->invalidatePattern();
+        else if (CheckedPtr resource = dynamicDowncast<LegacyRenderSVGResourceContainer>(renderer)) {
+            auto type = resource->resourceType();
+            if (type == LinearGradientResourceType || type == RadialGradientResourceType || type == PatternResourceType)
+                resource->removeAllClientsFromCacheAndMarkForInvalidation();
+        }
+    }
 
 #if ENABLE(ADAPTIVE_DARK_MODE)
     AXCustomColorSVGClassifier::styleDidChange(renderer, oldStyle);
@@ -699,6 +730,25 @@ void SVGRenderSupport::updateMaskedAncestorShouldIsolateBlending(const RenderEle
     }
 }
 
+FloatRect SVGRenderSupport::mapNonScalingStrokeBoundingBox(const AffineTransform& inverse, const FloatRect& rect)
+{
+    auto result = inverse.mapRect(rect);
+    if (!result.isEmpty() || rect.isEmpty())
+        return result;
+
+    // At large coordinates both edges can round to the same float. Round outwards so the stroke isn't culled.
+    constexpr auto limit = std::numeric_limits<float>::max();
+    if (!result.width() && std::isfinite(result.x())) {
+        result.shiftXEdgeTo(std::nextafter(result.x(), -limit));
+        result.shiftMaxXEdgeTo(std::nextafter(result.maxX(), limit));
+    }
+    if (!result.height() && std::isfinite(result.y())) {
+        result.shiftYEdgeTo(std::nextafter(result.y(), -limit));
+        result.shiftMaxYEdgeTo(std::nextafter(result.maxY(), limit));
+    }
+    return result;
+}
+
 FloatRect SVGRenderSupport::calculateApproximateStrokeBoundingBox(const RenderElement& renderer, StrokeBoundingBoxPurpose purpose)
 {
     auto calculateApproximateScalingStrokeBoundingBox = [&]<typename Renderer>(const Renderer& renderer, FloatRect fillBoundingBox) -> FloatRect {
@@ -754,7 +804,7 @@ FloatRect SVGRenderSupport::calculateApproximateStrokeBoundingBox(const RenderEl
         auto nonScalingTransform = renderer.computeNonScalingStrokeTransform();
         if (auto inverse = nonScalingTransform.inverse()) {
             auto strokeBoundingRect = calculateApproximateScalingStrokeBoundingBox(renderer, renderer.nonScalingStrokePath(renderer.path(), nonScalingTransform).fastBoundingRect());
-            strokeBoundingRect = inverse.value().mapRect(strokeBoundingRect);
+            strokeBoundingRect = mapNonScalingStrokeBoundingBox(*inverse, strokeBoundingRect);
             if (!strokeBoundingRect.isNaN())
                 strokeBoundingBox.unite(strokeBoundingRect);
         }
