@@ -131,6 +131,9 @@ public:
     NODELETE bool requiresBalancing() const;
 
     LayoutPoint columnTranslationForOffset(const LayoutUnit&) const;
+
+    // Maps a position in the flow thread to the multicol container. In both, x is the inline direction and y is the block direction.
+    LayoutPoint logicalPositionInMultiColumnContainer(LayoutPoint logicalPositionInFragmentedFlow) const;
     
     void paintColumnRules(PaintInfo&, const LayoutPoint& paintOffset) const;
 

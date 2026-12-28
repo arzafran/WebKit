@@ -1167,6 +1167,14 @@ LayoutPoint RenderMultiColumnSet::columnTranslationForOffset(const LayoutUnit& o
     return translationOffset;
 }
 
+LayoutPoint RenderMultiColumnSet::logicalPositionInMultiColumnContainer(LayoutPoint logicalPositionInFragmentedFlow) const
+{
+    auto columnIndex = columnIndexAtOffset(logicalPositionInFragmentedFlow.y());
+    auto portionRect = fragmentedFlowPortionRectAt(columnIndex);
+    auto positionInColumn = logicalPositionInFragmentedFlow.y() - (isHorizontalWritingMode() ? portionRect.y() : portionRect.x());
+    return { logicalLeft() + columnLogicalLeft(columnIndex) + logicalPositionInFragmentedFlow.x(), logicalTop() + columnLogicalTop(columnIndex) + positionInColumn };
+}
+
 void RenderMultiColumnSet::addOverflowFromInFlowChildren(OptionSet<ComputeOverflowOptions> options)
 {
     UNUSED_PARAM(options);

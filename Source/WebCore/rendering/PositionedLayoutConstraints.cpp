@@ -36,6 +36,8 @@
 #include "RenderElementStyleInlines.h"
 #include "RenderGrid.h"
 #include "RenderLayer.h"
+#include "RenderMultiColumnFlow.h"
+#include "RenderMultiColumnSet.h"
 #include "RenderView.h"
 #include "StyleComputedStyle.h"
 #include "StylePositionArea.h"
@@ -764,6 +766,13 @@ void PositionedLayoutConstraints::computeStaticPosition()
 
 static LayoutPoint positionInContainer(const RenderBoxModelObject& container, const RenderBox& child, LayoutPoint positionInChild)
 {
+    if (CheckedPtr<const RenderFragmentedFlow> multiColumnFlow = dynamicDowncast<RenderMultiColumnFlow>(child); multiColumnFlow && multiColumnFlow->hasValidFragmentInfo()) {
+        // Leaving the multi-column flow, the position is in one of the columns.
+        CheckedPtr fragment = multiColumnFlow->fragmentAtBlockOffset(nullptr, positionInChild.y(), true);
+        if (CheckedPtr columnSet = dynamicDowncast<RenderMultiColumnSet>(fragment))
+            return columnSet->logicalPositionInMultiColumnContainer(positionInChild);
+    }
+
     auto containerWritingMode = container.writingMode();
     auto childWritingMode = child.writingMode();
     auto childInFlowOffset = childWritingMode.isHorizontal() ? child.offsetForInFlowPosition() : child.offsetForInFlowPosition().transposedSize();
