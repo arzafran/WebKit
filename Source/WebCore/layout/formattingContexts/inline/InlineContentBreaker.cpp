@@ -684,7 +684,8 @@ std::optional<InlineContentBreaker::PartialRun> InlineContentBreaker::tryBreakin
         return tryBreakingAtArbitraryPositionWithinWords();
     }
 
-    if (breakRules.contains(WordBreakRule::AtHyphenationOpportunities)) {
+    // Prefer the preceding conditional hyphen. The remaining portion can still hyphenate on the next line.
+    if (breakRules.contains(WordBreakRule::AtHyphenationOpportunities) && !lineStatus.trailingSoftHyphenWidth) {
         auto tryBreakingAtHyphenationOpportunity = [&]() -> std::optional<PartialRun> {
             auto hyphenWidth = TextUtil::hyphenWidth(style);
             auto hyphenLocation = [&] {
@@ -857,7 +858,7 @@ std::optional<InlineContentBreaker::OverflowingTextContent::BreakingPosition> In
 
 std::optional<InlineContentBreaker::OverflowingTextContent::BreakingPosition> InlineContentBreaker::tryHyphenationAcrossOverflowingInlineTextItems(const LineStatus& lineStatus, const ContinuousContent::RunList& runs, size_t overflowingRunIndex) const
 {
-    if (runs.size() == 1)
+    if (runs.size() == 1 || lineStatus.trailingSoftHyphenWidth)
         return { };
 
     CheckedRef style = runs.first().inlineItem.style();
