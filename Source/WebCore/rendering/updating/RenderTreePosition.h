@@ -29,6 +29,10 @@
 
 namespace WebCore {
 
+namespace Style {
+class Update;
+}
+
 class RenderTreePosition {
 public:
     explicit RenderTreePosition(RenderElement& parent)
@@ -45,11 +49,11 @@ public:
     RenderElement& parent() const LIFETIME_BOUND { return m_parent.get(); }
     RenderObject* nextSibling() const { ASSERT(m_hasValidNextSibling); return m_nextSibling.get(); }
 
-    void computeNextSibling(const Node&);
+    void computeNextSibling(const Node&, const Style::Update&);
     void invalidateNextSibling() { m_hasValidNextSibling = false; }
     NODELETE void invalidateNextSibling(const RenderObject&);
 
-    RenderObject* nextSiblingRenderer(const Node&) const;
+    RenderObject* nextSiblingRenderer(const Node&, const Style::Update&) const;
 
 private:
     const CheckedRef<RenderElement> m_parent;

@@ -1701,7 +1701,8 @@ ExceptionOr<void> ContainerNode::moveBefore(Node& node, RefPtr<Node>&& refChild)
 
     runMovingStepsForShadowIncludingInclusiveDescendants(node, *oldParent, node, newParentIsConnected, { .didRemoveFromOldTreeScope = oldParent->isInTreeScope(), .didInsertIntoNewTreeScope = isInTreeScope() });
 
-    if (!renderTreeUpdateCanReachMovedNode(node))
+    // A render tree update moves an element by rebuilding its renderers, but only updates an existing text renderer in place.
+    if (is<Text>(node) || !renderTreeUpdateCanReachMovedNode(node))
         destroyRenderTreeIfNeeded(node);
 
     oldParent->childrenChanged(removalChildChange);

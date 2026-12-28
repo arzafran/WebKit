@@ -596,7 +596,7 @@ void RenderTreeUpdater::updateElementRenderer(Element& element, const Style::Ele
 void RenderTreeUpdater::createRenderer(Element& element, UniqueRef<Style::ComputedStyle>&& style)
 {
     auto computeInsertionPosition = [this, &element] () {
-        renderTreePosition().computeNextSibling(element);
+        renderTreePosition().computeNextSibling(element, protect(*m_styleUpdate));
         return renderTreePosition();
     };
 
@@ -708,7 +708,7 @@ void RenderTreeUpdater::createTextRenderer(Text& textNode, const Style::TextUpda
     auto& renderTreePosition = this->renderTreePosition();
     auto textRenderer = textNode.createTextRenderer();
 
-    renderTreePosition.computeNextSibling(textNode);
+    renderTreePosition.computeNextSibling(textNode, protect(*m_styleUpdate));
 
     if (!renderTreePosition.parent().isChildAllowed(*textRenderer, protect(renderTreePosition.parent().style())))
         return;

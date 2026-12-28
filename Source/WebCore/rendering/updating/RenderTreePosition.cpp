@@ -34,21 +34,22 @@
 #include "RenderObject.h"
 #include "ShadowRoot.h"
 #include "StyleComputedStyle+GettersInlines.h"
+#include "StyleUpdate.h"
 
 namespace WebCore {
 
-void RenderTreePosition::computeNextSibling(const Node& node)
+void RenderTreePosition::computeNextSibling(const Node& node, const Style::Update& styleUpdate)
 {
     ASSERT(!node.renderer());
     if (m_hasValidNextSibling) {
 #if ASSERT_ENABLED
         const unsigned oNSquaredAvoidanceLimit = 20;
         bool skipAssert = m_parent->isRenderView() || ++m_assertionLimitCounter > oNSquaredAvoidanceLimit;
-        ASSERT(skipAssert || nextSiblingRenderer(node) == m_nextSibling);
+        ASSERT(skipAssert || nextSiblingRenderer(node, styleUpdate) == m_nextSibling);
 #endif
         return;
     }
-    m_nextSibling = nextSiblingRenderer(node);
+    m_nextSibling = nextSiblingRenderer(node, styleUpdate);
     m_hasValidNextSibling = true;
 }
 
@@ -60,7 +61,7 @@ void RenderTreePosition::invalidateNextSibling(const RenderObject& siblingRender
         m_hasValidNextSibling = false;
 }
 
-RenderObject* RenderTreePosition::nextSiblingRenderer(const Node& node) const
+RenderObject* RenderTreePosition::nextSiblingRenderer(const Node& node, const Style::Update& styleUpdate) const
 {
     ASSERT(!node.renderer());
 
@@ -143,6 +144,16 @@ RenderObject* RenderTreePosition::nextSiblingRenderer(const Node& node) const
     while (it != end) {
         if (auto* renderer = popCheckingForAfterPseudoElementRenderers(it.depth()))
             return renderer;
+
+        // The siblings after the node have not been updated yet. One that is getting new renderers can't be used: if
+        // moveBefore() moved it, its current renderers are still at its old position in the render tree.
+        if (RefPtr element = dynamicDowncast<Element>(*it); element && (element->renderer() || element->hasDisplayContents())) {
+            auto* elementUpdate = styleUpdate.elementUpdate(*element);
+            if (elementUpdate && elementUpdate->changes.contains(Style::Change::Renderer)) {
+                it.traverseNextSkippingChildren();
+                continue;
+            }
+        }
 
         if (auto* renderer = it->renderer())
             return renderer;
