@@ -28,15 +28,17 @@
 #include "ContainerNodeInlines.h"
 #include "ElementChildIteratorInlines.h"
 #include "LegacyRenderSVGResource.h"
-#include "PathElement.h"
 #include "PathTraversalState.h"
 #include "SVGElementTypeHelpers.h"
 #include "SVGImageElement.h"
 #include "SVGMPathElement.h"
 #include "SVGNames.h"
 #include "SVGParserUtilities.h"
+#include "SVGPathByteStreamSource.h"
 #include "SVGPathElement.h"
 #include "SVGPathFromElement.h"
+#include "SVGPathParser.h"
+#include "SVGPathStringViewSource.h"
 #include "SVGPathUtilities.h"
 #include "Settings.h"
 #include "StyleUpdate.h"
@@ -124,50 +126,110 @@ Variant<SVGAnimateMotionElement::RotateMode, float> SVGAnimateMotionElement::rot
     return valueOrDefault(parseNumber(rotate));
 }
 
-static Vector<FloatPoint> collectDiscretePathPoints(const Path& path)
-{
-    Vector<FloatPoint> points;
-    FloatPoint subpathStart;
-    path.applyElements([&](const PathElement& element) {
-        switch (element.type) {
-        case PathElement::Type::MoveToPoint:
-            subpathStart = element.points[0];
-            points.append(subpathStart);
-            break;
-        case PathElement::Type::AddLineToPoint:
-            points.append(element.points[0]);
-            break;
-        case PathElement::Type::AddQuadCurveToPoint:
-            points.append(element.points[1]);
-            break;
-        case PathElement::Type::AddCurveToPoint:
-            points.append(element.points[2]);
-            break;
-        case PathElement::Type::CloseSubpath:
-            points.append(subpathStart);
-            break;
+class SVGAnimateMotionElement::DiscretePathBuilder final : public SVGPathConsumer {
+public:
+    Vector<DiscretePathPoint> points;
+
+private:
+    void incrementPathSegmentCount() final { }
+
+    bool continueConsuming() final
+    {
+        // The parser calls this once per SVG command, even when an arc emits several cubics.
+        points.append(m_current);
+        return true;
+    }
+
+    void moveTo(const FloatPoint& point, bool, PathCoordinateMode) final
+    {
+        m_subpathStart = point;
+        m_pendingStart = points.size();
+        m_current = { point };
+    }
+
+    void addSegment(const FloatPoint& end, FloatSize startTangent, FloatSize endTangent)
+    {
+        if (startTangent.isZero())
+            return;
+
+        // Give the moveto and any leading zero-length segments the first outgoing direction.
+        if (m_pendingStart) {
+            auto angle = rad2deg(FloatPoint(startTangent).slopeAngleRadians());
+            for (size_t i = *m_pendingStart; i < points.size(); ++i)
+                points[i].angle = angle;
+            m_pendingStart = std::nullopt;
         }
-    });
-    return points;
+        m_current = { end, rad2deg(FloatPoint(endTangent).slopeAngleRadians()) };
+    }
+
+    void lineTo(const FloatPoint& point, PathCoordinateMode) final
+    {
+        auto tangent = point - m_current.position;
+        addSegment(point, tangent, tangent);
+    }
+
+    void curveToCubic(const FloatPoint& control1, const FloatPoint& control2, const FloatPoint& end, PathCoordinateMode) final
+    {
+        auto start = m_current.position;
+        auto first = control1 == start ? control2 : control1;
+        auto last = control2 == end ? control1 : control2;
+        addSegment(end, (first == start ? end : first) - start, end - (last == end ? start : last));
+    }
+
+    void closePath() final { lineTo(m_subpathStart, AbsoluteCoordinates); }
+
+    void lineToHorizontal(float, PathCoordinateMode) final { ASSERT_NOT_REACHED(); }
+    void lineToVertical(float, PathCoordinateMode) final { ASSERT_NOT_REACHED(); }
+    void curveToCubicSmooth(const FloatPoint&, const FloatPoint&, PathCoordinateMode) final { ASSERT_NOT_REACHED(); }
+    void curveToQuadratic(const FloatPoint&, const FloatPoint&, PathCoordinateMode) final { ASSERT_NOT_REACHED(); }
+    void curveToQuadraticSmooth(const FloatPoint&, PathCoordinateMode) final { ASSERT_NOT_REACHED(); }
+    void arcTo(float, float, float, bool, bool, const FloatPoint&, PathCoordinateMode) final { ASSERT_NOT_REACHED(); }
+
+    DiscretePathPoint m_current;
+    FloatPoint m_subpathStart;
+    std::optional<size_t> m_pendingStart;
+};
+
+static RefPtr<SVGPathElement> mPathTarget(SVGAnimateMotionElement& animation)
+{
+    for (Ref mPath : childrenOfType<SVGMPathElement>(animation)) {
+        if (RefPtr pathElement = mPath->pathElement())
+            return pathElement;
+    }
+    return nullptr;
+}
+
+std::span<const SVGAnimateMotionElement::DiscretePathPoint> SVGAnimateMotionElement::discretePathPoints()
+{
+    if (calcMode() != CalcMode::Discrete || hasKeyPoints())
+        return { };
+    if (!m_discretePathPoints.isEmpty())
+        return m_discretePathPoints.span();
+
+    DiscretePathBuilder builder;
+    if (RefPtr target = mPathTarget(*this)) {
+        auto& stream = target->pathByteStream();
+        if (stream.isEmpty())
+            return { };
+        SVGPathByteStreamSource source(stream);
+        SVGPathParser::parse(source, builder);
+    } else if (auto& path = attributeWithoutSynchronization(SVGNames::pathAttr); !path.isEmpty()) {
+        SVGPathStringViewSource source(path);
+        SVGPathParser::parse(source, builder);
+    }
+    m_discretePathPoints = WTF::move(builder.points);
+    return m_discretePathPoints.span();
 }
 
 void SVGAnimateMotionElement::updateAnimationPath()
 {
-    m_animationPath = Path();
-    bool foundMPath = false;
-
-    for (Ref mPath : childrenOfType<SVGMPathElement>(*this)) {
-        if (RefPtr pathElement = mPath->pathElement()) {
-            m_animationPath = pathFromGraphicsElement(*pathElement);
-            foundMPath = true;
-            break;
-        }
-    }
-
-    if (!foundMPath && hasAttributeWithoutSynchronization(SVGNames::pathAttr))
+    m_discretePathPoints.clear();
+    if (RefPtr target = mPathTarget(*this))
+        m_animationPath = pathFromGraphicsElement(*target);
+    else if (hasAttributeWithoutSynchronization(SVGNames::pathAttr))
         m_animationPath = m_path;
-
-    m_discretePathPoints = m_animationPath.isEmpty() ? Vector<FloatPoint> { } : collectDiscretePathPoints(m_animationPath);
+    else
+        m_animationPath = { };
     updateAnimationMode();
 }
 
@@ -249,21 +311,23 @@ void SVGAnimateMotionElement::calculateAnimatedValue(float percentage, unsigned 
         // Compute angle from fromPoint -> toPoint.
         FloatPoint delta(m_toPoint.x() - m_fromPoint.x(), m_toPoint.y() - m_fromPoint.y());
         angle = rad2deg(delta.slopeAngleRadians());
-    } else if (calcMode() == CalcMode::Discrete && !hasKeyPoints() && !m_discretePathPoints.isEmpty()) {
+    } else if (auto points = discretePathPoints(); !points.empty()) {
         size_t pointIndex = 0;
         if (percentage >= 1)
-            pointIndex = m_discretePathPoints.size() - 1;
+            pointIndex = points.size() - 1;
         else if (percentage > 0) {
-            if (keyTimes().size() == m_discretePathPoints.size())
-                pointIndex = std::min<size_t>(calculateKeyTimesIndex(percentage), m_discretePathPoints.size() - 1);
+            if (keyTimes().size() == points.size())
+                pointIndex = std::min<size_t>(calculateKeyTimesIndex(percentage), points.size() - 1);
             else
-                pointIndex = std::min<size_t>(static_cast<size_t>(percentage * m_discretePathPoints.size()), m_discretePathPoints.size() - 1);
+                pointIndex = std::min<size_t>(static_cast<size_t>(percentage * points.size()), points.size() - 1);
         }
 
-        transform->translate(m_discretePathPoints[pointIndex]);
+        auto& point = points[pointIndex];
+        transform->translate(point.position);
+        angle = point.angle;
 
         if (isAccumulated() && repeatCount) {
-            auto endOfPath = m_discretePathPoints.last();
+            auto endOfPath = points.back().position;
             transform->translate(endOfPath.x() * static_cast<double>(repeatCount), endOfPath.y() * static_cast<double>(repeatCount));
         }
     } else {

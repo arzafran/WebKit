@@ -22,6 +22,7 @@
 
 #include "Path.h"
 #include "SVGAnimationElement.h"
+#include <span>
 #include <wtf/Variant.h>
 #include <wtf/Vector.h>
 
@@ -61,6 +62,13 @@ private:
     void updateAnimationMode() override;
     void childrenChanged(const ChildChange&) final;
 
+    struct DiscretePathPoint {
+        FloatPoint position;
+        float angle { 0 };
+    };
+    class DiscretePathBuilder;
+    std::span<const DiscretePathPoint> discretePathPoints() LIFETIME_BOUND;
+
     // Note: we do not support percentage values for to/from coords as the spec implies we should (opera doesn't either)
     FloatPoint m_fromPoint;
     FloatPoint m_toPoint;
@@ -68,7 +76,7 @@ private:
 
     Path m_path;
     Path m_animationPath;
-    Vector<FloatPoint> m_discretePathPoints;
+    Vector<DiscretePathPoint> m_discretePathPoints;
 };
     
 } // namespace WebCore
