@@ -546,6 +546,9 @@ bool ScriptExecutionContext::canIncludeErrorDetails(CachedScript* script, const 
         ASSERT(securityOrigin()->toString() == script->origin()->toString());
         return script->isCORSSameOrigin();
     }
+    // Only code that is inline in an about:blank or about:srcdoc document has such a URL, and inline code is never muted.
+    if (completeSourceURL.isAboutBlank() || completeSourceURL.isAboutSrcDoc())
+        return true;
     return protect(securityOrigin())->canRequest(completeSourceURL, OriginAccessPatternsForWebProcess::singleton());
 }
 
