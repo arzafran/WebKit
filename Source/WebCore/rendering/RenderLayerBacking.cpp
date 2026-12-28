@@ -4232,6 +4232,9 @@ void RenderLayerBacking::updatePaintingPhases()
 
 static bool supportsDirectlyCompositedBoxDecorations(const RenderLayerModelObject& renderer)
 {
+    if (!is<RenderBox>(renderer))
+        return false;
+
     CheckedRef style = renderer.style();
     if (renderer.hasClip())
         return false;
