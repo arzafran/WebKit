@@ -187,6 +187,8 @@ void LegacyRenderSVGRoot::layout()
     clearOverflow();
     if (!shouldApplyViewportClip())
         addVisualOverflow(computeContentsInkOverflow());
+    else if (!isDocumentElementRenderer() && style().isOverflowVisible())
+        addVisualOverflow(intersection(computeContentsInkOverflow(), overflowClipRect({ })));
     addVisualEffectOverflow();
 
     updateLayerTransform();
@@ -215,7 +217,7 @@ bool LegacyRenderSVGRoot::shouldApplyViewportClip() const
     // the outermost svg is clipped if auto, and svg document roots are always clipped
     // When the svg is stand-alone (isDocumentElement() == true) the viewport clipping should always
     // be applied, noting that the window scrollbars should be hidden if overflow=hidden.
-    return isNonVisibleOverflow(effectiveOverflowX()) || style().overflowX() == Overflow::Auto || this->isDocumentElementRenderer();
+    return isNonVisibleOverflow(effectiveOverflowX()) || isNonVisibleOverflow(effectiveOverflowY()) || style().overflowX() == Overflow::Auto || isDocumentElementRenderer();
 }
 
 void LegacyRenderSVGRoot::paintReplaced(PaintInfo& paintInfo, const LayoutPoint& paintOffset) const
@@ -398,11 +400,12 @@ std::optional<FloatRect> LegacyRenderSVGRoot::computeFloatVisibleRectInContainer
 
     // Apply initial viewport clip
     if (shouldApplyViewportClip()) {
+        auto clipRect = snappedIntRect(!isDocumentElementRenderer() && style().isOverflowVisible() ? overflowClipRect({ }) : borderBoxRect());
         if (context.options.contains(VisibleRectContext::Option::UseEdgeInclusiveIntersection)) {
-            if (!adjustedRect.edgeInclusiveIntersect(snappedIntRect(borderBoxRect())))
+            if (!adjustedRect.edgeInclusiveIntersect(clipRect))
                 return std::nullopt;
         } else
-            adjustedRect.intersect(snappedIntRect(borderBoxRect()));
+            adjustedRect.intersect(clipRect);
     }
 
     if (m_hasBoxDecorations || hasRenderOverflow()) {
@@ -499,9 +502,15 @@ bool LegacyRenderSVGRoot::nodeAtPoint(const HitTestRequest& request, HitTestResu
     LayoutPoint pointInParent = locationInContainer.point() - toLayoutSize(accumulatedOffset);
     LayoutPoint pointInBorderBox = pointInParent - toLayoutSize(location());
 
-    // Test SVG content if the point is in our content box or it is inside the visualOverflowRect and the overflow is visible.
     // FIXME: This should be an intersection when rect-based hit tests are supported by nodeAtFloatPoint.
-    if (contentBoxRect().contains(pointInBorderBox) || (!shouldApplyViewportClip() && visualOverflowRect().contains(pointInParent))) {
+    auto hitTestContents = [&] {
+        if (contentBoxRect().contains(pointInBorderBox))
+            return true;
+        if (isDocumentElementRenderer() || !style().isOverflowVisible() || !visualOverflowRect().contains(pointInBorderBox))
+            return false;
+        return !shouldApplyViewportClip() || overflowClipRect({ }).contains(pointInBorderBox);
+    };
+    if (hitTestContents()) {
         FloatPoint localPoint = valueOrDefault(localToParentTransform().inverse()).mapPoint(FloatPoint(pointInParent));
 
         for (CheckedPtr child = lastChild(); child; child = child->previousSibling()) {

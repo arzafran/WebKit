@@ -210,6 +210,8 @@ void RenderSVGRoot::layout()
     clearOverflow();
     if (!shouldApplyViewportClip())
         addVisualOverflow(visualOverflowRectEquivalent());
+    else if (!isDocumentElementRenderer() && style().isOverflowVisible())
+        addVisualOverflow(intersection(visualOverflowRectEquivalent(), overflowClipRect({ })));
     addVisualEffectOverflow();
 
     invalidateBackgroundObscurationStatus();
@@ -266,7 +268,7 @@ bool RenderSVGRoot::shouldApplyViewportClip() const
     // the outermost svg is clipped if auto, and svg document roots are always clipped
     // When the svg is stand-alone (isDocumentElement() == true) the viewport clipping should always
     // be applied, noting that the window scrollbars should be hidden if overflow=hidden.
-    return isNonVisibleOverflow(effectiveOverflowX()) || style().overflowX() == Overflow::Auto || this->isDocumentElementRenderer();
+    return isNonVisibleOverflow(effectiveOverflowX()) || isNonVisibleOverflow(effectiveOverflowY()) || style().overflowX() == Overflow::Auto || isDocumentElementRenderer();
 }
 
 // FIXME: Basically a copy of RenderBlock::paint() - ideally one would share this code.
@@ -601,6 +603,12 @@ LayoutRect RenderSVGRoot::overflowClipRect(const LayoutPoint& location, OverlayS
     auto clipRect = borderBoxRect();
     clipRect.setLocation(location + clipRect.location() + toLayoutSize(contentBoxLocation()));
     clipRect.setSize(clipRect.size() - LayoutSize(horizontalBorderAndPaddingExtent(), verticalBorderAndPaddingExtent()));
+    if (!isDocumentElementRenderer()) {
+        if (effectiveOverflowX() == Overflow::Visible)
+            clipRect.expandToInfiniteX();
+        if (effectiveOverflowY() == Overflow::Visible)
+            clipRect.expandToInfiniteY();
+    }
     return clipRect;
 }
 

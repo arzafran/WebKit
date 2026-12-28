@@ -293,7 +293,7 @@ RenderLayer::HitLayer RenderLayer::hitTestChildrenForSVG(RenderLayer* rootLayer,
 
     // RenderSVGRoot: viewport-clip points outside the SVG content box.
     if (auto* svgRoot = dynamicDowncast<RenderSVGRoot>(renderer())) {
-        if (svgRoot->shouldApplyViewportClip() && !hitTestLocation.intersects(svgRoot->contentBoxRect()))
+        if (svgRoot->shouldApplyViewportClip() && !hitTestLocation.intersects(rendererOverflowClipRectForPainting({ }, OverlayScrollbarSizeRelevancy::IgnoreOverlayScrollbarSize)))
             return { };
     }
 
