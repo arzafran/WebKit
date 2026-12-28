@@ -374,7 +374,8 @@ bool SVGRenderSupport::isOverflowHidden(const RenderElement& renderer)
     // LegacyRenderSVGRoot should never query for overflow state - it should always clip itself to the initial viewport size.
     ASSERT(!renderer.isDocumentElementRenderer());
 
-    return isNonVisibleOverflow(renderer.style().overflowX());
+    auto overflow = renderer.style().overflowX();
+    return isNonVisibleOverflow(overflow) || overflow == Overflow::Auto;
 }
 
 void SVGRenderSupport::applyResourceEffectsToRect(const RenderElement& renderer, FloatRect& rect)
