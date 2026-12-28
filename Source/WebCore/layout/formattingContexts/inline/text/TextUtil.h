@@ -94,6 +94,7 @@ public:
     // For text that is not inline content, e.g. the block ellipsis.
     static WordBreakLeft breakWord(StringView, InlineLayoutUnit textWidth, InlineLayoutUnit availableWidth, const FontCascade&);
 
+    static bool isBreakableSpaceSeparator(char16_t);
     static bool mayBreakInBetween(const InlineTextItem& previousInlineItem, const InlineTextItem& nextInlineItem);
     static unsigned findNextBreakablePosition(CachedLineBreakIteratorFactory&, unsigned startPosition, const Style::ComputedStyle&);
     NODELETE static TextBreakIterator::LineMode::Behavior lineBreakIteratorMode(LineBreak);

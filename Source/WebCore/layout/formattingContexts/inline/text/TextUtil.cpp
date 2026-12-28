@@ -348,6 +348,11 @@ TextUtil::WordBreakLeft TextUtil::breakWord(StringView text, InlineLayoutUnit te
     });
 }
 
+bool TextUtil::isBreakableSpaceSeparator(char16_t character)
+{
+    return (U_GET_GC_MASK(character) & U_GC_ZS_MASK) && u_getIntPropertyValue(character, UCHAR_LINE_BREAK) == U_LB_BREAK_AFTER;
+}
+
 bool TextUtil::mayBreakInBetween(const InlineTextItem& previousInlineItem, const InlineTextItem& nextInlineItem)
 {
     // Check if these 2 adjacent non-whitespace inline items are connected at a breakable position.
@@ -374,6 +379,8 @@ bool TextUtil::mayBreakInBetween(const InlineTextItem& previousInlineItem, const
     char16_t lastCharacter = previousContentLength ? previousContent[previousContentLength - 1] : 0;
     if (lastCharacter == softHyphen && previousContentStyle->hyphens() == Hyphens::None)
         return false;
+    if (previousContentStyle->whiteSpaceCollapse() == WhiteSpaceCollapse::BreakSpaces && nextContent.length() && isBreakableSpaceSeparator(lastCharacter) && isBreakableSpaceSeparator(nextContent[0]))
+        return true;
     char16_t secondToLastCharacter = previousContentLength > 1 ? previousContent[previousContentLength - 2] : 0;
     lineBreakIteratorFactory.priorContext().set({ secondToLastCharacter, lastCharacter });
     // Now check if we can break right at the inline item boundary.

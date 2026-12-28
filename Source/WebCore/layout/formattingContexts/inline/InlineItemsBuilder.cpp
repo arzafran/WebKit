@@ -1330,13 +1330,24 @@ void InlineItemsBuilder::handleTextContent(const InlineTextBox& inlineTextBox, I
         }
         ASSERT_IMPLIES(style->hyphens() == Hyphens::None, !hasTrailingSoftHyphen);
 
-        auto length = endPosition - startPosition;
-        if (deferNonWhitespaceMeasurement || !length)
-            inlineItemList.append(InlineTextItem::createNonWhitespaceItem(inlineTextBox, startPosition, length, UBIDI_DEFAULT_LTR, hasTrailingSoftHyphen));
-        else {
-            auto widthAndGlyphOverflow = nonWhitespaceContentWidth(inlineTextBox, startPosition, endPosition, mayHaveGlyphOverflow);
-            inlineItemList.append(InlineTextItem::createNonWhitespaceItem(inlineTextBox, startPosition, length, UBIDI_DEFAULT_LTR, hasTrailingSoftHyphen, widthAndGlyphOverflow.width, widthAndGlyphOverflow.topBottomOverflow));
+        auto append = [&](size_t end, bool trailingSoftHyphen) {
+            auto length = end - startPosition;
+            if (deferNonWhitespaceMeasurement || !length)
+                inlineItemList.append(InlineTextItem::createNonWhitespaceItem(inlineTextBox, startPosition, length, UBIDI_DEFAULT_LTR, trailingSoftHyphen));
+            else {
+                auto widthAndGlyphOverflow = nonWhitespaceContentWidth(inlineTextBox, startPosition, end, mayHaveGlyphOverflow);
+                inlineItemList.append(InlineTextItem::createNonWhitespaceItem(inlineTextBox, startPosition, length, UBIDI_DEFAULT_LTR, trailingSoftHyphen, widthAndGlyphOverflow.width, widthAndGlyphOverflow.topBottomOverflow));
+            }
+            startPosition = end;
+        };
+        if (!text.is8Bit() && style->whiteSpaceCollapse() == WhiteSpaceCollapse::BreakSpaces) {
+            // break-spaces allows wrapping even between adjacent space separators.
+            for (auto position = startPosition + 1; position < endPosition; ++position) {
+                if (TextUtil::isBreakableSpaceSeparator(text[position - 1]) && TextUtil::isBreakableSpaceSeparator(text[position]))
+                    append(position, false);
+            }
         }
+        append(endPosition, hasTrailingSoftHyphen);
         currentPosition = endPosition;
         return true;
     };
