@@ -828,6 +828,33 @@ LayoutRect RenderMultiColumnSet::fragmentedFlowPortionOverflowRect(const LayoutR
     return overflowRect;
 }
 
+LayoutUnit RenderMultiColumnSet::columnRuleLogicalHeight() const
+{
+    // https://drafts.csswg.org/css-multicol/#column-gaps-and-rules
+    // Column rules go to the content edge of the multicol container, or to the spanner that ends this row of columns.
+    auto ruleLogicalHeight = contentBoxLogicalHeight();
+    CheckedPtr nextSibling = RenderMultiColumnFlow::nextColumnSetOrSpannerSiblingOf(this);
+    if (nextSibling && multiColumnFlow()->findColumnSpannerPlaceholder(*nextSibling))
+        return ruleLogicalHeight;
+
+    CheckedRef container = *multiColumnBlockFlow();
+    auto containerContentLogicalBottom = container->borderAndPaddingBefore() + container->contentBoxLogicalHeight();
+    auto spaceAfter = containerContentLogicalBottom - logicalBottom();
+    if (spaceAfter <= 0)
+        return ruleLogicalHeight;
+
+    if (CheckedPtr enclosingFragmentedFlow = container->enclosingFragmentedFlow()) {
+        // The columns end with the outer column that they are in, even if the container goes on.
+        if (!enclosingFragmentedFlow->hasValidFragmentInfo())
+            return ruleLogicalHeight;
+        auto logicalBottomInEnclosingFlow = enclosingFragmentedFlow->offsetFromLogicalTopOfFirstFragment(container.ptr()) + logicalBottom();
+        if (!enclosingFragmentedFlow->pageLogicalHeightForOffset(logicalBottomInEnclosingFlow))
+            return ruleLogicalHeight;
+        spaceAfter = std::min(spaceAfter, enclosingFragmentedFlow->pageRemainingLogicalHeightForOffset(logicalBottomInEnclosingFlow));
+    }
+    return ruleLogicalHeight + spaceAfter;
+}
+
 void RenderMultiColumnSet::paintColumnRules(PaintInfo& paintInfo, const LayoutPoint& paintOffset) const
 {
     if (paintInfo.context().paintingDisabled())
@@ -859,6 +886,9 @@ void RenderMultiColumnSet::paintColumnRules(PaintInfo& paintInfo, const LayoutPo
         BoxSide boxSide = isHorizontalWritingMode()
             ? isLogicalLeftInlineStart ? BoxSide::Left : BoxSide::Right
             : isLogicalLeftInlineStart ? BoxSide::Top : BoxSide::Bottom;
+        auto ruleLogicalHeight = columnRuleLogicalHeight();
+        // The column set has its block start on the right or at the bottom when the block direction is flipped.
+        auto flippedRuleOffset = writingMode().isBlockFlipped() ? ruleLogicalHeight - contentBoxLogicalHeight() : 0_lu;
 
         for (unsigned i = 0; i < colCount; i++) {
             // Move to the next position.
@@ -872,10 +902,10 @@ void RenderMultiColumnSet::paintColumnRules(PaintInfo& paintInfo, const LayoutPo
 
             // Now paint the column rule.
             if (i < colCount - 1) {
-                LayoutUnit ruleLeft = isHorizontalWritingMode() ? paintOffset.x() + ruleLogicalLeft - ruleThickness / 2 + ruleAdd : paintOffset.x() + borderLeft() + paddingLeft();
-                LayoutUnit ruleRight = isHorizontalWritingMode() ? ruleLeft + ruleThickness : ruleLeft + contentBoxWidth();
-                LayoutUnit ruleTop = isHorizontalWritingMode() ? paintOffset.y() + borderTop() + paddingTop() : paintOffset.y() + ruleLogicalLeft - ruleThickness / 2 + ruleAdd;
-                LayoutUnit ruleBottom = isHorizontalWritingMode() ? ruleTop + contentBoxHeight() : ruleTop + ruleThickness;
+                LayoutUnit ruleLeft = isHorizontalWritingMode() ? paintOffset.x() + ruleLogicalLeft - ruleThickness / 2 + ruleAdd : paintOffset.x() + borderLeft() + paddingLeft() - flippedRuleOffset;
+                LayoutUnit ruleRight = isHorizontalWritingMode() ? ruleLeft + ruleThickness : ruleLeft + ruleLogicalHeight;
+                LayoutUnit ruleTop = isHorizontalWritingMode() ? paintOffset.y() + borderTop() + paddingTop() - flippedRuleOffset : paintOffset.y() + ruleLogicalLeft - ruleThickness / 2 + ruleAdd;
+                LayoutUnit ruleBottom = isHorizontalWritingMode() ? ruleTop + ruleLogicalHeight : ruleTop + ruleThickness;
                 IntRect pixelSnappedRuleRect = snappedIntRect(ruleLeft, ruleTop, ruleRight - ruleLeft, ruleBottom - ruleTop);
                 Paint::BorderPainter::drawLineForBoxSide(paintInfo.context(), documentState().deviceScaleFactor, pixelSnappedRuleRect, boxSide, ruleColor, ruleStyle, 0, 0, antialias);
             }

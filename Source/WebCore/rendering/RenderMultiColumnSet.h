@@ -181,6 +181,7 @@ private:
     ASCIILiteral renderName() const override;
 
     LayoutUnit calculateMaxColumnHeight() const;
+    LayoutUnit columnRuleLogicalHeight() const;
 
     LayoutUnit columnLogicalLeft(unsigned) const;
     LayoutUnit columnLogicalTop(unsigned) const;
