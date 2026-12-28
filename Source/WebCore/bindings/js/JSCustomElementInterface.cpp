@@ -45,6 +45,7 @@
 #include "JSExecState.h"
 #include "JSExecStateInstrumentation.h"
 #include "JSHTMLElement.h"
+#include "PseudoClassChangeInvalidation.h"
 #include "ScriptExecutionContext.h"
 #include <JavaScriptCore/JSCInlines.h>
 #include <JavaScriptCore/JSLock.h>
@@ -288,12 +289,22 @@ void JSCustomElementInterface::upgradeElement(Element& element)
         return;
     }
 
-    element.setIsDefinedCustomElement(*this);
-
-    if (m_isFormAssociated) {
-        CustomElementReactionStack customElementReactionStack(lexicalGlobalObject);
-        downcast<HTMLMaybeFormAssociatedCustomElement>(element).didUpgradeFormAssociated();
+    if (!m_isFormAssociated) {
+        element.setIsDefinedCustomElement(*this);
+        return;
     }
+
+    CustomElementReactionStack customElementReactionStack(lexicalGlobalObject);
+    // The element can match these pseudo-classes only once it is defined. This scope has to end before
+    // the reaction stack runs script.
+    Style::PseudoClassChangeInvalidation styleInvalidation(element, {
+        CSSSelector::PseudoClass::Valid,
+        CSSSelector::PseudoClass::Invalid,
+        CSSSelector::PseudoClass::Enabled,
+        CSSSelector::PseudoClass::Disabled,
+    }, Style::PseudoClassChangeInvalidation::AnyValue);
+    element.setIsDefinedCustomElement(*this);
+    downcast<HTMLMaybeFormAssociatedCustomElement>(element).didUpgradeFormAssociated();
 }
 
 void JSCustomElementInterface::invokeCallback(Element& element, JSObject* callback, NOESCAPE const auto& addArguments)
