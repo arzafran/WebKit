@@ -62,6 +62,7 @@ public:
 
     static bool isIdentity(const RenderElement&, const Style::Filter&);
     static bool hasFEImageTaintingOrigin(const RenderElement&, const Style::Filter&);
+    static FloatRect referenceFilterRegionForCSSBox(const RenderElement&, const FloatRect& referenceBox);
     static IntOutsets calculateOutsets(const RenderElement&, const Style::Filter&, const FloatRect& targetBoundingBox);
     static IntOutsets calculateOutsets(const Style::ComputedStyle&, const Style::Filter&, const FloatRect& targetBoundingBox);
 

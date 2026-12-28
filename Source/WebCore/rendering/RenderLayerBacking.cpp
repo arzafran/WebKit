@@ -4267,6 +4267,12 @@ void RenderLayerBacking::determinePaintsContent(RenderLayer::PaintedContentReque
     owningLayer->updateDescendantDependentFlags();
     bool shouldScanDescendants = owningLayer->hasVisibleContent();
 
+    if (shouldScanDescendants && renderer().style().filter().hasReferenceFilter()) {
+        request.setHasPaintedContent();
+        if (request.isSatisfied())
+            return;
+    }
+
 #if HAVE(SUPPORT_HDR_DISPLAY)
     if (!request.isHDRContentSatisfied())
         shouldScanDescendants = true;

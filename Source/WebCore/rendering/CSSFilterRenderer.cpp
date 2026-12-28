@@ -144,6 +144,28 @@ static IntOutsets calculateReferenceFilterOutsets(const Style::FilterReference& 
     return SVGFilterRenderer::calculateOutsets(*filterElement, targetBoundingBox);
 }
 
+static FloatRect resolveFilterRegion(const SVGElement* contextElement, const SVGFilterElement& filterElement, const FloatRect& referenceBox, const FloatPoint& userSpaceOffset)
+{
+    auto region = SVGLengthContext::resolveRectangle(contextElement, filterElement, filterElement.filterUnits(), referenceBox);
+    if (filterElement.filterUnits() == SVGUnitTypes::SVG_UNIT_TYPE_USERSPACEONUSE)
+        region.moveBy(userSpaceOffset);
+    return region;
+}
+
+FloatRect CSSFilterRenderer::referenceFilterRegionForCSSBox(const RenderElement& renderer, const FloatRect& referenceBox)
+{
+    FloatRect region;
+    RefPtr contextElement = dynamicDowncast<SVGElement>(renderer.element());
+    for (auto& value : renderer.style().filter()) {
+        auto* reference = get_if<Style::FilterReference>(&value);
+        if (!reference)
+            continue;
+        if (RefPtr filterElement = referenceFilterElement(*reference, renderer))
+            region.unite(resolveFilterRegion(contextElement.get(), *filterElement, referenceBox, referenceBox.location()));
+    }
+    return region;
+}
+
 static RefPtr<SVGFilterRenderer> createReferenceFilter(const CSSFilterRenderer& filter, const Style::FilterReference& filterReference, RenderElement* renderer, OptionSet<FilterRenderingMode> preferredRenderingModes, OptionSet<FilterRenderingOption> renderingOptions, const GraphicsContext& destinationContext)
 {
     // Reference filters need the element they are applied to.
@@ -157,17 +179,7 @@ static RefPtr<SVGFilterRenderer> createReferenceFilter(const CSSFilterRenderer& 
     RefPtr contextElement = dynamicDowncast<SVGElement>(renderer->element());
 
     auto geometry = filter.geometry();
-    auto referenceBox = geometry.referenceBox;
-
-    // Resolve filter x/y/w/h per filterUnits, producing a filterRegion in painting coords.
-    // The reference box is the border box for both filterUnits values.
-    // https://github.com/w3c/csswg-drafts/issues/13964
-    if (filterElement->filterUnits() == SVGUnitTypes::SVG_UNIT_TYPE_OBJECTBOUNDINGBOX)
-        geometry.filterRegion = SVGLengthContext::resolveRectangle(contextElement.get(), *filterElement, filterElement->filterUnits(), referenceBox);
-    else {
-        geometry.filterRegion = SVGLengthContext::resolveRectangle(contextElement.get(), *filterElement, filterElement->filterUnits(), FloatRect({ }, referenceBox.size()));
-        geometry.filterRegion.moveBy(geometry.userSpaceOffset);
-    }
+    geometry.filterRegion = resolveFilterRegion(contextElement.get(), *filterElement, geometry.referenceBox, geometry.userSpaceOffset);
     if (geometry.filterRegion.isEmpty())
         return nullptr;
 

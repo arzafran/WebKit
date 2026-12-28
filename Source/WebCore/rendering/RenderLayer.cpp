@@ -3842,6 +3842,27 @@ RenderLayerFilters* RenderLayer::filtersForPainting(GraphicsContext& context, Op
     return &ensureLayerFilters();
 }
 
+// Both filterUnits values use the border box, or the union of the fragments of a split inline.
+// https://github.com/w3c/csswg-drafts/issues/13964
+static LayoutRect filterReferenceBox(const RenderBoxModelObject& renderer)
+{
+    auto rects = renderer.localBorderBoxRects();
+    if (rects.isEmpty())
+        return { };
+
+    // Keep the first fragment's origin when all fragments are empty.
+    auto borderBoxRects = rects.first();
+    for (auto& rect : rects.span().subspan(1))
+        borderBoxRects.unite(rect);
+    auto referenceBox = LayoutRect { borderBoxRects };
+    // Inline fragments are block-start relative to the containing block.
+    if (!renderer.isRenderBox() && renderer.view().frameView().hasFlippedBlockRenderers()) {
+        if (CheckedPtr containingBlock = renderer.containingBlock())
+            containingBlock->blockStartRelativeToPhysical(referenceBox);
+    }
+    return referenceBox;
+}
+
 GraphicsContext* RenderLayer::setupFilters(GraphicsContext& destinationContext, LayerPaintingInfo& paintingInfo, OptionSet<PaintLayerFlag>& paintFlags, const LayoutSize& offsetFromRoot, const ClipRect& backgroundRect)
 {
     RefPtr paintingFilters = filtersForPainting(destinationContext, paintFlags, paintingInfo.paintBehavior);
@@ -3855,21 +3876,9 @@ GraphicsContext* RenderLayer::setupFilters(GraphicsContext& destinationContext, 
     // output, so that overflowing content isn't clipped for filter functions like blur() and drop-shadow().
     auto layerBounds = calculateLayerBounds(protect(paintingInfo.rootLayer), offsetFromRoot, { RenderLayer::PreserveAncestorFlags, RenderLayer::IncludeDescendantTransforms });
 
-    // The reference box for SVG reference filters is the border box (the bounding client rects for split inlines),
-    // for both filterUnits="userSpaceOnUse" and filterUnits="objectBoundingBox". For SVG elements, it's the object bounding box.
-    // https://github.com/w3c/csswg-drafts/issues/13964
     auto referenceBox = layerBounds;
     if (CheckedPtr boxModelObject = dynamicDowncast<RenderBoxModelObject>(renderer())) {
-        // The border box of a box, or the union of the fragments (bounding client rects) of a split inline.
-        // These are in the coordinate space of the renderer's layer, whose origin is the containing block's for an inline.
-        FloatRect borderBoxRects;
-        for (auto& rect : boxModelObject->localBorderBoxRects())
-            borderBoxRects.unite(rect);
-        referenceBox = LayoutRect { borderBoxRects };
-        // Inline fragments are block-start relative to the containing block, like localBoundingBox() in calculateLayerBounds().
-        // A box's own border box is the same rect in both coordinate spaces.
-        if (!renderer().isRenderBox() && renderer().view().frameView().hasFlippedBlockRenderers())
-            renderer().containingBlock()->blockStartRelativeToPhysical(referenceBox);
+        referenceBox = filterReferenceBox(*boxModelObject);
         referenceBox.move(offsetFromRoot);
     }
 
@@ -6449,6 +6458,12 @@ LayoutRect RenderLayer::calculateLayerBounds(const RenderLayer* ancestorLayer, c
         unionBounds.expand(toLayoutBoxExtent(outsets));
     }
 
+    // A reference filter can generate pixels throughout its region even with an empty SourceGraphic.
+    if (renderer().hasFilter() && !renderer().isSVGLayerAwareDescendantRenderer() && renderer().style().filter().hasReferenceFilter()) {
+        if (CheckedPtr box = dynamicDowncast<RenderBoxModelObject>(renderer()))
+            unionBounds.checkedUnite(enclosingLayoutRect(CSSFilterRenderer::referenceFilterRegionForCSSBox(*box, filterReferenceBox(*box))));
+    }
+
     if ((flags & IncludeSelfTransform) && paintsWithTransform(PaintBehavior::Normal)) {
         TransformationMatrix* affineTrans = transform();
         boundingBoxRect = affineTrans->mapRect(boundingBoxRect);
@@ -6876,7 +6891,7 @@ bool RenderLayer::isVisuallyNonEmpty(PaintedContentRequest* request) const
     if (!hasVisibleContent() || renderer().style().opacity().isTransparent())
         return false;
 
-    if (renderer().isRenderReplaced() || (m_scrollableArea && m_scrollableArea->hasOverflowControls())) {
+    if (renderer().isRenderReplaced() || renderer().style().filter().hasReferenceFilter() || (m_scrollableArea && m_scrollableArea->hasOverflowControls())) {
         if (!request)
             return true;
 
