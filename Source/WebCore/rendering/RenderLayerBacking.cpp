@@ -62,6 +62,7 @@
 #include "HTMLVideoElement.h"
 #include "ImageBuffer.h"
 #include "ImageObserver.h"
+#include "InlineIteratorInlineBox.h"
 #include "InspectorInstrumentation.h"
 #include "LayerAncestorClippingStack.h"
 #include "LocalFrame.h"
@@ -1087,9 +1088,9 @@ void RenderLayerBacking::updateBackdropFiltersGeometry()
     auto scaleFactor = pixelSnappingScaleFactor();
     FloatRoundedRect backdropFiltersRect;
 
-    auto updateSingleRectGeometry = [&](LayoutRect boxRect) {
+    auto updateSingleRectGeometry = [&](LayoutRect boxRect, RectEdges<bool> closedEdges = { true }) {
         if (renderer->style().border().hasBorderRadius() && !renderer->hasClip()) {
-            auto borderShape = Paint::BorderShapePainter::shapeForBorderRect(renderer->usedStyle(), boxRect);
+            auto borderShape = Paint::BorderShapePainter::shapeForBorderRect(renderer->usedStyle(), boxRect, closedEdges);
             auto roundedBoxRect = borderShape.deprecatedRoundedRect();
             roundedBoxRect.move(contentOffset);
             backdropFiltersRect = roundedBoxRect.pixelSnappedRoundedRectForPainting(scaleFactor);
@@ -1113,36 +1114,35 @@ void RenderLayerBacking::updateBackdropFiltersGeometry()
         if (renderBox->hasClip())
             boxRect.intersect(renderBox->clipRect({ }));
         updateSingleRectGeometry(boxRect);
-    } else if (CheckedPtr inlineBox = dynamicDowncast<RenderBoxModelObject>(renderer.get()); inlineBox && inlineBox->isInlineBox()) {
-        bool hasFlippedBlocks = inlineBox->view().frameView().hasFlippedBlockRenderers();
-        CheckedPtr containingBlock = hasFlippedBlocks ? inlineBox->containingBlock() : nullptr;
-
-        Vector<LayoutRect> fragmentRects;
-        for (auto& fragment : inlineBox->localBorderBoxRects()) {
-            LayoutRect boxRect { fragment };
-            if (containingBlock)
-                containingBlock->blockStartRelativeToPhysical(boxRect);
+    } else if (CheckedPtr inlineBox = dynamicDowncast<RenderBoxModelObject>(renderer); inlineBox && inlineBox->isInlineBox()) {
+        struct Fragment {
+            LayoutRect rect;
+            RectEdges<bool> closedEdges;
+        };
+        Vector<Fragment, 1> fragments;
+        for (auto& box : InlineIterator::inlineBoxesFor(*inlineBox)) {
+            LayoutRect boxRect { box.physicalRect() };
             if (!boxRect.isEmpty())
-                fragmentRects.append(boxRect);
+                fragments.append({ boxRect, box.closedEdges() });
         }
 
-        if (fragmentRects.isEmpty()) {
+        if (fragments.isEmpty()) {
             graphicsLayer->setBackdropFiltersShapePath({ });
             graphicsLayer->setBackdropFiltersRect(FloatRoundedRect { });
             return;
         }
 
-        if (fragmentRects.size() == 1)
-            updateSingleRectGeometry(fragmentRects.first());
+        if (fragments.size() == 1)
+            updateSingleRectGeometry(fragments.first().rect, fragments.first().closedEdges);
         else {
             LayoutRect boundingRect;
             Path shapePath;
             bool hasBorderRadius = renderer->style().border().hasBorderRadius();
             bool hasNonRoundCornerShape = hasBorderRadius && renderer->style().border().hasNonRoundCornerShape();
-            for (auto boxRect : fragmentRects) {
+            for (auto [boxRect, closedEdges] : fragments) {
                 boundingRect.unite(boxRect);
                 if (hasBorderRadius) {
-                    auto borderShape = Paint::BorderShapePainter::shapeForBorderRect(renderer->usedStyle(), boxRect);
+                    auto borderShape = Paint::BorderShapePainter::shapeForBorderRect(renderer->usedStyle(), boxRect, closedEdges);
                     if (hasNonRoundCornerShape) {
                         auto fragmentPath = borderShape.pathForOuterShape(scaleFactor);
                         fragmentPath.translate(FloatSize { contentOffset });
