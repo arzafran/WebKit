@@ -455,17 +455,20 @@ void SVGTextLayoutAlgorithm::computeCSSPositions()
 // https://w3c.github.io/svgwg/svg2-draft/text.html#ResolveGlyphPositioning
 void SVGTextLayoutAlgorithm::resolveCharacterPositioning()
 {
-    auto isInTextPath = [&](const TextContentElement& element) {
+    // m_elements is in tree order. An ancestor can have the same character range as its text path but comes before it.
+    auto isInTextPath = [&](unsigned elementIndex) {
+        auto& element = m_elements[elementIndex];
         for (auto& textPath : m_textPaths) {
             auto& textPathElement = m_elements[textPath.elementIndex];
-            if (element.start >= textPathElement.start && element.end <= textPathElement.end)
+            if (elementIndex > textPath.elementIndex && element.start >= textPathElement.start && element.end <= textPathElement.end)
                 return true;
         }
         return false;
     };
     auto isReordered = !std::ranges::is_sorted(m_displayOrder);
 
-    for (auto& element : m_elements) {
+    for (unsigned elementIndex = 0; elementIndex < m_elements.size(); ++elementIndex) {
+        auto& element = m_elements[elementIndex];
         if (element.isTextPath) {
             // "A 'textPath' element always creates an anchored chunk."
             for (auto index = element.start; index < element.end; ++index) {
@@ -504,7 +507,7 @@ void SVGTextLayoutAlgorithm::resolveCharacterPositioning()
         ensureValues(m_resolvedDX, dxCount);
         ensureValues(m_resolvedDY, dyCount);
 
-        auto inTextPath = isInTextPath(element);
+        auto inTextPath = isInTextPath(elementIndex);
         auto newChunkCount = inTextPath ? (m_isVertical ? yCount : xCount) : std::max(xCount, yCount);
 
         // FIXME: For bidi content the lists are assigned in display order. The spec assigns them in logical order.
@@ -899,7 +902,7 @@ void SVGTextLayoutAlgorithm::positionOnPaths()
             float length;
             float anchorShift;
         };
-        Vector<AnchoredChunk> anchoredChunks;
+        Vector<AnchoredChunk, 1> anchoredChunks;
         auto totalLength = 0.f;
         size_t chunkStart = 0;
         for (size_t i = 1; i <= range.size(); ++i) {
