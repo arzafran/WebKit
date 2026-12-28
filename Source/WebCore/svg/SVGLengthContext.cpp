@@ -72,12 +72,17 @@ FloatRect SVGLengthContext::resolveRectangle(const SVGElement* context, SVGUnitT
 {
     ASSERT(type != SVGUnitTypes::SVG_UNIT_TYPE_UNKNOWN);
     if (type != SVGUnitTypes::SVG_UNIT_TYPE_USERSPACEONUSE) {
-        auto viewportSize = viewport.size();
+        // Resolve lengths such as em in the resource's user units before applying the bounding box transform.
+        SVGLengthContext lengthContext(context);
+        auto resolve = [&](const SVGLengthValue& length) {
+            auto value = length.lengthType() == SVGLengthType::Percentage ? length.valueAsPercentage() : length.value(lengthContext);
+            return convertValueFromPercentageToUserUnits(value, length.lengthMode(), viewport.size());
+        };
         return FloatRect(
-            clampTo<float>(convertValueFromPercentageToUserUnits(x.valueAsPercentage(), x.lengthMode(), viewportSize) + viewport.x()),
-            clampTo<float>(convertValueFromPercentageToUserUnits(y.valueAsPercentage(), y.lengthMode(), viewportSize) + viewport.y()),
-            clampTo<float>(convertValueFromPercentageToUserUnits(width.valueAsPercentage(), width.lengthMode(), viewportSize)),
-            clampTo<float>(convertValueFromPercentageToUserUnits(height.valueAsPercentage(), height.lengthMode(), viewportSize)));
+            clampTo<float>(resolve(x) + viewport.x()),
+            clampTo<float>(resolve(y) + viewport.y()),
+            clampTo<float>(resolve(width)),
+            clampTo<float>(resolve(height)));
     }
 
     SVGLengthContext lengthContext(context, viewport.size());

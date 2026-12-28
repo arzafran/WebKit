@@ -52,6 +52,8 @@ public:
     template<typename T>
     static FloatRect resolveRectangle(const SVGElement* context, T& element, SVGUnitTypes::SVGUnitType type, const FloatRect& viewport)
     {
+        if (type == SVGUnitTypes::SVG_UNIT_TYPE_OBJECTBOUNDINGBOX)
+            context = &element;
         return resolveRectangle(context, type, viewport, element.x(), element.y(), element.width(), element.height());
     }
 
