@@ -537,14 +537,13 @@ void SVGSMILElement::parseBeginOrEnd(StringView parseString, BeginOrEnd beginOrE
         return !time.originIsScript();
     });
 
-    HashSet<double> existing;
-    for (auto& time : timeList)
-        existing.add(time.time().value());
+    // A time that is also in the list because of a DOM call must be kept, since the DOM one can be cleared.
+    HashSet<double> parsedTimes;
     for (auto string : parseString.split(';')) {
         SMILTime value = parseClockValue(string);
         if (value.isUnresolved())
             parseCondition(string, beginOrEnd);
-        else if (!existing.contains(value.value()))
+        else if (parsedTimes.add(value.value()).isNewEntry)
             timeList.append(SMILTimeWithOrigin(value, SMILTimeWithOrigin::ParserOrigin));
     }
     std::sort(timeList.begin(), timeList.end());
