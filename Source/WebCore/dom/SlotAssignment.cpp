@@ -122,6 +122,19 @@ void NamedSlotAssignment::renameSlotElement(HTMLSlotElement& slotElement, const 
 
     m_slotMutationVersion++;
 
+    if (slotNameFromAttributeValue(oldName) == slotNameFromAttributeValue(newName)) {
+        // The assigned nodes only change if a different slot of this name comes first in tree order.
+        auto* slot = m_slots.get(slotNameFromAttributeValue(newName));
+        RELEASE_ASSERT(slot && slot->hasSlotElements());
+        if (!slot->hasDuplicatedSlotElements())
+            return;
+        // FIXME: We should be able to do a targeted reconstruction.
+        if (RefPtr host = shadowRoot.host())
+            host->invalidateStyleAndRenderersForSubtree();
+        resolveSlotsAfterSlotMutation(shadowRoot, SlotMutationType::Insertion);
+        return;
+    }
+
     removeSlotElementByName(oldName, slotElement, nullptr, shadowRoot);
     addSlotElementByName(newName, slotElement, shadowRoot);
 }

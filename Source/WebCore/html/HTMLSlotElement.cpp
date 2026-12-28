@@ -85,6 +85,29 @@ void HTMLSlotElement::removingSteps(RemovalType removalType, ContainerNode& oldP
     HTMLElement::removingSteps(removalType, oldParentOfRemovedTree);
 }
 
+void HTMLSlotElement::movingSteps(MovingType movingType, ContainerNode& oldParent, Node& subtreeRoot)
+{
+    // The new shadow root doesn't know about this slot until it is added below.
+    SetForScope isInInsertedIntoAncestor { m_isInInsertedIntoAncestor, true };
+
+    HTMLElement::movingSteps(movingType, oldParent, subtreeRoot);
+
+    RefPtr oldShadowRoot = movingType.didRemoveFromOldTreeScope ? oldParent.containingShadowRoot() : nullptr;
+    RefPtr newShadowRoot = movingType.didInsertIntoNewTreeScope ? containingShadowRoot() : nullptr;
+    auto& name = attributeWithoutSynchronization(nameAttr);
+
+    if (oldShadowRoot && oldShadowRoot == newShadowRoot) {
+        // The name is the same, but another slot of that name can be the first one in tree order now.
+        newShadowRoot->renameSlotElement(*this, name, name);
+        return;
+    }
+
+    if (oldShadowRoot)
+        oldShadowRoot->removeSlotElementByName(name, *this, oldParent);
+    if (newShadowRoot)
+        newShadowRoot->addSlotElementByName(name, *this);
+}
+
 void HTMLSlotElement::childrenChanged(const ChildChange& childChange)
 {
     HTMLElement::childrenChanged(childChange);

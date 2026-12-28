@@ -1590,13 +1590,36 @@ static void runMovingStepsForShadowIncludingInclusiveDescendants(Node& root, Con
 
 static bool renderTreeUpdateCanReachMovedNode(const Node& node)
 {
-    for (auto* ancestor = node.parentElementInComposedTree(); ancestor; ancestor = ancestor->parentElementInComposedTree()) {
+    RefPtr current = &node;
+    for (RefPtr ancestor = node.parentElementInComposedTree(); ancestor; ancestor = ancestor->parentElementInComposedTree()) {
+        if (current->parentNode() == ancestor) {
+            // A child of a shadow host that is not assigned to a slot is not in the composed tree.
+            if (ancestor->shadowRoot())
+                return false;
+            // Neither is the fallback content of a slot that has assigned nodes.
+            if (RefPtr slot = dynamicDowncast<HTMLSlotElement>(*ancestor); slot && slot->assignedNodes())
+                return false;
+        }
+        current = ancestor;
+
         if (ancestor->renderer())
             return true;
         if (!ancestor->hasDisplayContents())
             return false;
     }
     return false;
+}
+
+// The nodes assigned to a slot leave the composed tree when the slot leaves their host's shadow tree.
+static void destroyRenderTreesOfNodesAssignedToSlotsInSubtree(Node& root)
+{
+    for (RefPtr node = &root; node; node = NodeTraversal::next(*node, &root)) {
+        RefPtr slot = dynamicDowncast<HTMLSlotElement>(*node);
+        if (!slot)
+            continue;
+        for (auto& assignedNode : slot->assignedNodes({ .flatten = false }))
+            destroyRenderTreeIfNeeded(assignedNode);
+    }
 }
 
 // https://dom.spec.whatwg.org/#dom-parentnode-movebefore
@@ -1642,6 +1665,9 @@ ExceptionOr<void> ContainerNode::moveBefore(Node& node, RefPtr<Node>&& refChild)
     RefPtr oldPreviousSibling = node.previousSibling();
     RefPtr oldNextSibling = node.nextSibling();
 
+    if (oldParent->containingShadowRoot() && &oldParent->treeScope() != &treeScope())
+        destroyRenderTreesOfNodesAssignedToSlotsInSubtree(node);
+
     auto removalChildChange = makeChildChangeForMoveRemoval(node);
     std::optional<ChildChange> insertionChildChange;
 
@@ -1652,6 +1678,11 @@ ExceptionOr<void> ContainerNode::moveBefore(Node& node, RefPtr<Node>&& refChild)
         ChildListMutationScope(*oldParent).willRemoveChild(node);
         node.notifyMutationObserversNodeWillDetach();
         nodeDocument->nodeWillBeMoved(node);
+
+        if (RefPtr oldShadowRoot = oldParent->containingShadowRoot())
+            oldShadowRoot->resolveSlotsBeforeNodeInsertionOrRemoval();
+        if (RefPtr newShadowRoot = containingShadowRoot())
+            newShadowRoot->resolveSlotsBeforeNodeInsertionOrRemoval();
 
         {
             Style::ChildChangeInvalidation styleInvalidation(*oldParent, removalChildChange);
