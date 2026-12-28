@@ -776,24 +776,26 @@ void PointerCaptureController::processPendingPointerCapture(PointerID pointerId)
 
     m_processingPendingPointerCapture = true;
 
-    // Cache the pending target override since it could be modified during the dispatch of events in this function.
-    auto pendingTargetOverride = capturingData->pendingTargetOverride;
+    // Cache both overrides since they could be modified during the dispatch of events in this function.
+    RefPtr targetOverride = capturingData->targetOverride;
+    RefPtr pendingTargetOverride = capturingData->pendingTargetOverride;
 
     // https://w3c.github.io/pointerevents/#process-pending-pointer-capture
     // 1. If the pointer capture target override for this pointer is set and is not equal to the pending pointer capture target override,
     // then fire a pointer event named lostpointercapture at the pointer capture target override node.
-    if (auto targetOverride = capturingData->targetOverride; targetOverride && targetOverride != pendingTargetOverride) {
-        if (capturingData->targetOverride->isConnected())
-            protect(capturingData->targetOverride)->dispatchEvent(PointerEvent::createForPointerCapture(eventNames().lostpointercaptureEvent, pointerId, capturingData->isPrimary, capturingData->pointerType));
+    if (targetOverride && targetOverride != pendingTargetOverride) {
+        if (targetOverride->isConnected())
+            targetOverride->dispatchEvent(PointerEvent::createForPointerCapture(eventNames().lostpointercaptureEvent, pointerId, capturingData->isPrimary, capturingData->pointerType));
         if (capturingData->pointerType == mousePointerEventType()) {
-            if (RefPtr frame = capturingData->targetOverride->document().frame())
+            if (RefPtr frame = targetOverride->document().frame())
                 frame->eventHandler().pointerCaptureElementDidChange(nullptr);
         }
     }
 
     // 2. If the pending pointer capture target override for this pointer is set and is not equal to the pointer capture target override,
     // then fire a pointer event named gotpointercapture at the pending pointer capture target override.
-    if (capturingData->pendingTargetOverride && capturingData->targetOverride != pendingTargetOverride) {
+    // A lostpointercapture listener above can remove the target, or set another one, which stays pending until the next time these steps run.
+    if (pendingTargetOverride && pendingTargetOverride->isConnected() && capturingData->pendingTargetOverride && targetOverride != pendingTargetOverride) {
         if (capturingData->pointerType == mousePointerEventType()) {
             if (RefPtr frame = pendingTargetOverride->document().frame())
                 frame->eventHandler().pointerCaptureElementDidChange(pendingTargetOverride.get());
