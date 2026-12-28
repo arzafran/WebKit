@@ -197,8 +197,11 @@ bool HTMLScriptRunner::executeScriptsWaitingForParsing()
         ASSERT(!isExecutingScript());
         ASSERT(!hasParserBlockingScript());
         ASSERT(m_scriptsToExecuteAfterParsing.first()->needsLoading());
-        if (!protect(m_scriptsToExecuteAfterParsing.first())->isLoaded()) {
-            watchForLoad(protect(m_scriptsToExecuteAfterParsing.first()));
+        // https://html.spec.whatwg.org/multipage/parsing.html#the-end (step 5.1).
+        if (Ref pendingScript = m_scriptsToExecuteAfterParsing.first(); !isPendingScriptReady(pendingScript)) {
+            // When stylesheets block scripts, executeScriptsWaitingForStylesheets() resumes from here.
+            if (!m_hasScriptsWaitingForStylesheets)
+                watchForLoad(pendingScript);
             return false;
         }
         executePendingScriptAndDispatchEvent(m_scriptsToExecuteAfterParsing.takeFirst().get());
