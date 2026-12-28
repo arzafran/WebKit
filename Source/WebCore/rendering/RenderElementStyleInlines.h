@@ -43,7 +43,14 @@ inline bool RenderElement::hasClipPath() const { return !style().clipPath().isNo
 inline bool RenderElement::hasFilter() const { return !style().filter().isNone(); }
 inline bool RenderElement::hasHiddenBackface() const { return style().backfaceVisibility() == BackfaceVisibility::Hidden; }
 inline bool RenderElement::hasMask() const { return Style::hasImageInAnyLayer(style().maskLayers()) || !style().maskBorderSource().isNone(); }
-inline bool RenderElement::maskHasNoClipLayer() const { return Style::hasImageWithClip(style().maskLayers(), FillBox::NoClip); }
+inline bool RenderElement::maskHasNoClipLayer() const
+{
+    // A fragment may refer to an SVG <mask> whose region extends beyond the box.
+    return std::ranges::any_of(style().maskLayers().usedValues(), [](auto& layer) {
+        RefPtr image = layer.image().tryStyleImage();
+        return image && (layer.clip() == FillBox::NoClip || !image->url().fragment().isEmpty());
+    });
+}
 // style() returns a member of this renderer, so it lives as long as the renderer.
 inline bool RenderElement::hasOutline() const { SUPPRESS_UNCHECKED_ARG return style().hasOutline() || hasOutlineAnnotation(); }
 inline bool RenderElement::hasShapeOutside() const { return !style().shapeOutside().isNone(); }
