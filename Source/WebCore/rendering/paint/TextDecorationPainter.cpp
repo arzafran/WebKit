@@ -214,7 +214,7 @@ void TextDecorationPainter::paintBackgroundDecorations(const Style::ComputedStyl
                     auto underlineBoundingBox = m_context.computeUnderlineBoundsForText(paintRect, m_isPrinting);
                     auto intersections = GlyphInkIntersections::segments(m_font, textRun, decorationGeometry.textOrigin, underlineBoundingBox, style.textDecorationSkipInk());
                     if (!intersections.isEmpty()) {
-                        auto dilationAmount = std::min(underlineBoundingBox.height(), style.metricsOfPrimaryFont().height() / 5);
+                        auto dilationAmount = std::min(underlineBoundingBox.height(), style.metricsOfPrimaryFont().height() / 10);
                         auto boundaries = differenceWithDilation({ 0, paintRect.width() }, WTF::move(intersections), dilationAmount);
                         // We don't use underlineBoundingBox here because drawLinesForText() will run computeUnderlineBoundsForText() internally.
                         m_context.drawLinesForText(paintRect.location(), paintRect.height(), boundaries.span(), m_isPrinting, underlineStyle == TextDecorationStyle::Double, strokeStyle);
