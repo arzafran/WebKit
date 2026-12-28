@@ -31,6 +31,7 @@
 #include "IDBConnectionProxy.h"
 #include "JSDOMExceptionHandling.h"
 #include "JSDOMGlobalObject.h"
+#include "JSExecState.h"
 #include "ScriptSourceCode.h"
 #include "SecurityOrigin.h"
 #include "SocketProvider.h"
@@ -162,7 +163,10 @@ void WorkerThread::evaluateScriptIfNecessary(String& exceptionMessage)
                 globalScope->reportErrorToWorkerObject(exceptionMessage);
             else {
                 JSC::JSLockHolder lock(globalScope->vm());
-                reportException(protect(globalScope->script())->globalScopeWrapper(), uncaughtException);
+                auto* globalObject = protect(globalScope->script())->globalScopeWrapper();
+                JSExecState::performBeforeMicrotaskCheckpoint(*globalObject, [&] {
+                    reportException(globalObject, uncaughtException);
+                });
             }
         }
         finishedEvaluatingScript();

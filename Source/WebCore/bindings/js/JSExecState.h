@@ -153,6 +153,16 @@ public:
         return returnValue;
     }
 
+    // Reporting an exception is part of running a classic script, so the microtask checkpoint has to wait for it.
+    // https://html.spec.whatwg.org/multipage/webappapis.html#run-a-classic-script
+    template<typename Functor> static void performBeforeMicrotaskCheckpoint(JSC::JSGlobalObject& lexicalGlobalObject, NOESCAPE const Functor& functor)
+    {
+        // The functor can run script that navigates the frame, and ~JSExecState() still uses the global object.
+        JSC::EnsureStillAliveScope protectedGlobalObject(&lexicalGlobalObject);
+        JSExecState currentState(&lexicalGlobalObject);
+        functor();
+    }
+
     static void instrumentFunction(ScriptExecutionContext*, const JSC::CallData&);
 
 private:

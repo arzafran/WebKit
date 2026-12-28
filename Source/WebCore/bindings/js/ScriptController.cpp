@@ -186,17 +186,19 @@ ValueOrException ScriptController::evaluateInWorld(const ScriptSourceCode& sourc
 
     InspectorInstrumentation::willEvaluateScript(protect(m_frame), sourceURL.string(), sourceCode.startLine(), sourceCode.startColumn());
 
-    NakedPtr<JSC::Exception> evaluationException;
-    JSValue returnValue = JSExecState::profiledEvaluate(&globalObject, JSC::ProfilingReason::Other, jsSourceCode, proxy, evaluationException);
+    JSValue returnValue;
+    std::optional<ExceptionDetails> optionalDetails;
+    JSExecState::performBeforeMicrotaskCheckpoint(globalObject, [&] {
+        NakedPtr<JSC::Exception> evaluationException;
+        returnValue = JSExecState::profiledEvaluate(&globalObject, JSC::ProfilingReason::Other, jsSourceCode, proxy, evaluationException);
+        if (evaluationException) {
+            ExceptionDetails details;
+            reportException(&globalObject, evaluationException, protect(sourceCode.cachedScript()), false, &details);
+            optionalDetails = WTF::move(details);
+        }
+    });
 
     InspectorInstrumentation::didEvaluateScript(protect(m_frame));
-
-    std::optional<ExceptionDetails> optionalDetails;
-    if (evaluationException) {
-        ExceptionDetails details;
-        reportException(&globalObject, evaluationException, protect(sourceCode.cachedScript()), false, &details);
-        optionalDetails = WTF::move(details);
-    }
 
     if (optionalDetails)
         return makeUnexpected(*optionalDetails);
@@ -271,7 +273,9 @@ JSC::JSPromise* ScriptController::linkAndEvaluateModuleScriptInWorld(LoadableMod
     if (evaluationException) {
         // FIXME: Give a chance to dump the stack trace if the "crossorigin" attribute allows.
         // https://bugs.webkit.org/show_bug.cgi?id=164539
-        reportException(&lexicalGlobalObject, evaluationException, nullptr, fromModule);
+        JSExecState::performBeforeMicrotaskCheckpoint(lexicalGlobalObject, [&] {
+            reportException(&lexicalGlobalObject, evaluationException, nullptr, fromModule);
+        });
         return nullptr;
     }
 

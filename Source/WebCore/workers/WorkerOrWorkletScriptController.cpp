@@ -545,7 +545,9 @@ void WorkerOrWorkletScriptController::linkAndEvaluateModule(WorkerScriptFetcher&
         }
 
         JSLockHolder lock(vm);
-        reportException(m_globalScopeWrapper.get(), returnedException);
+        JSExecState::performBeforeMicrotaskCheckpoint(globalObject, [&] {
+            reportException(&globalObject, returnedException);
+        });
     }
 
     if (promise) {
