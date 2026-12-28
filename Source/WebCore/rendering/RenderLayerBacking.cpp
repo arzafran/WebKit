@@ -839,7 +839,11 @@ static LayoutRect clippingLayerBox(const RenderLayerModelObject& renderer)
 
 static LayoutRect overflowControlsHostLayerRect(const RenderBox& renderBox)
 {
-    return renderBox.paddingBoxRectIncludingScrollbar();
+    auto rect = renderBox.paddingBoxRectIncludingScrollbar();
+    // The 'clip' property clips the scrollbars too.
+    if (renderBox.hasClip())
+        rect.intersect(renderBox.clipRect({ }));
+    return rect;
 }
 
 void RenderLayerBacking::updateOpacity(const Style::ComputedStyle& style)
@@ -3472,12 +3476,12 @@ void RenderLayerBacking::positionOverflowControlsLayers()
     CheckedPtr box = renderBox();
     auto borderBox = snappedIntRect(box->borderBoxRect());
 
-    // m_overflowControlsContainer is positioned using the paddingBoxRectIncludingScrollbar.
-    auto paddingBox = snappedIntRect(box->paddingBoxRectIncludingScrollbar());
-    auto paddingBoxInset = paddingBox.location() - borderBox.location();
+    // These are the bounds of m_overflowControlsContainer.
+    auto containerRect = snappedIntRect(overflowControlsHostLayerRect(*box));
+    auto containerInset = containerRect.location() - borderBox.location();
 
-    auto positionScrollbarLayer = [](GraphicsLayer& layer, const IntRect& scrollbarRect, IntSize paddingBoxInset) {
-        layer.setPosition(scrollbarRect.location() - paddingBoxInset);
+    auto positionScrollbarLayer = [](GraphicsLayer& layer, const IntRect& scrollbarRect, IntSize containerInset) {
+        layer.setPosition(scrollbarRect.location() - containerInset);
         layer.setSize(scrollbarRect.size());
         if (layer.usesContentsLayer()) {
             IntRect barRect = IntRect(IntPoint(), scrollbarRect.size());
@@ -3489,18 +3493,18 @@ void RenderLayerBacking::positionOverflowControlsLayers()
     // These rects are relative to the borderBoxRect.
     auto rects = scrollableArea->overflowControlsRects();
     if (RefPtr layer = layerForHorizontalScrollbar()) {
-        positionScrollbarLayer(*layer, rects.horizontalScrollbar, paddingBoxInset);
+        positionScrollbarLayer(*layer, rects.horizontalScrollbar, containerInset);
         layer->setDrawsContent(scrollableArea->horizontalScrollbar() && !layer->usesContentsLayer());
     }
 
     if (RefPtr layer = layerForVerticalScrollbar()) {
-        positionScrollbarLayer(*layer, rects.verticalScrollbar, paddingBoxInset);
+        positionScrollbarLayer(*layer, rects.verticalScrollbar, containerInset);
         layer->setDrawsContent(scrollableArea->verticalScrollbar() && !layer->usesContentsLayer());
     }
 
     if (RefPtr layer = layerForScrollCorner()) {
         auto cornerRect = rects.scrollCornerOrResizerRect();
-        layer->setPosition(cornerRect.location() - paddingBoxInset);
+        layer->setPosition(cornerRect.location() - containerInset);
         layer->setSize(cornerRect.size());
         layer->setDrawsContent(!cornerRect.isEmpty());
     }
