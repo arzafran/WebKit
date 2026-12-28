@@ -33,7 +33,6 @@
 #include "DocumentClasses.h"
 #include "DocumentPage.h"
 #include "ElementChildIteratorInlines.h"
-#include "ElementInlines.h"
 #include "Event.h"
 #include "EventNames.h"
 #include "FrameDestructionObserverInlines.h"
@@ -67,6 +66,7 @@
 #include "SVGSVGElement.h"
 #include "SVGSymbolElement.h"
 #include "SVGTitleElement.h"
+#include "SVGURIReference.h"
 #include "SVGUseElement.h"
 #include "Settings.h"
 #include "ShadowRoot.h"
@@ -586,15 +586,13 @@ void SVGElement::synchronizeAttribute(const QualifiedName& name)
 {
     // If the value of the property has changed, serialize the new value to the attribute.
     if (auto value = propertyRegistry().synchronize(*this, name)) {
-        auto& targetName = attributeNameForSynchronization(name);
-
         // If the serialized value is empty and the attribute doesn't exist,
         // don't recreate it. This handles the case where the attribute was
         // explicitly removed after the list was emptied.
-        if (value->isEmpty() && attributeWithoutSynchronization(targetName).isNull())
+        if (value->isEmpty() && !hasAttribute(name))
             return;
 
-        setSynchronizedLazyAttribute(targetName, AtomString { *value });
+        setSynchronizedLazyAttribute(name, AtomString { *value });
     }
 }
 
@@ -603,25 +601,8 @@ void SVGElement::synchronizeAllAttributes()
     // SVGPropertyRegistry::synchronizeAllAttributes() returns the new values of
     // the properties which have changed but not committed yet.
     auto map = propertyRegistry().synchronizeAllAttributes(*this);
-    for (const auto& entry : borrow(map)) {
-        auto& targetName = attributeNameForSynchronization(entry.key);
-        setSynchronizedLazyAttribute(targetName, AtomString { entry.value });
-    }
-}
-
-const QualifiedName& SVGElement::attributeNameForSynchronization(const QualifiedName& attributeName) const
-{
-    if (attributeName.matches(SVGNames::hrefAttr) || attributeName.matches(XLinkNames::hrefAttr)) [[unlikely]] {
-        // The "href" property is shared between the "href" and deprecated "xlink:href"
-        // attributes. SVG 2 makes "href" canonical, but a pre-existing "xlink:href" (with
-        // no "href") keeps backing the property for backwards compatibility, so route
-        // synchronization there and never fabricate the sibling attribute.
-        // https://w3c.github.io/svgwg/svg2-draft/linking.html#XLinkRefAttrs
-        if (attributeWithoutSynchronization(SVGNames::hrefAttr).isNull() && !attributeWithoutSynchronization(XLinkNames::hrefAttr).isNull())
-            return XLinkNames::hrefAttr;
-        return SVGNames::hrefAttr;
-    }
-    return attributeName;
+    for (const auto& entry : borrow(map))
+        setSynchronizedLazyAttribute(entry.key, AtomString { entry.value });
 }
 
 void SVGElement::invalidateStyleForPresentationAttributeChangedWithoutNotification()
@@ -651,8 +632,12 @@ void SVGElement::commitPropertyChange(SVGAnimatedPropertyBase& animatedProperty)
     ASSERT(attributeName != nullQName());
 
     // A change in a style property, e.g SVGRectElement::x should be serialized to
-    // the attribute immediately. Otherwise it is okay to be lazy in this regard.
-    if (!propertyRegistry().isAnimatedStylePropertyAttribute(attributeName))
+    // the attribute immediately. So should "href", because which attribute it is written to
+    // depends on the attributes present now. Otherwise it is okay to be lazy in this regard.
+    if (attributeName.matches(SVGNames::hrefAttr) || attributeName.matches(XLinkNames::hrefAttr)) {
+        attributeName = SVGURIReference::attributeNameForReflection(*this);
+        setSynchronizedLazyAttribute(attributeName, AtomString { animatedProperty.baseValAsString() });
+    } else if (!propertyRegistry().isAnimatedStylePropertyAttribute(attributeName))
         propertyRegistry().setAnimatedPropertyDirty(*this, attributeName, animatedProperty);
     else {
         setSynchronizedLazyAttribute(attributeName, AtomString { animatedProperty.baseValAsString() });

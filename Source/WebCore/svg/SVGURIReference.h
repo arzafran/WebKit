@@ -43,6 +43,9 @@ public:
 
     void parseAttribute(const QualifiedName&, const AtomString&);
 
+    // "href" and the deprecated "xlink:href" reflect the same property. Returns the one that a script change is written to.
+    static const QualifiedName& attributeNameForReflection(const SVGElement&);
+
     static AtomString fragmentIdentifierFromIRIString(const String&, const Document&);
     static AtomString fragmentIdentifierFromIRIString(const Style::URL&, const Document&);
     static AtomString fragmentIdentifierFromIRIString(const Style::SVGMarkerResource&, const Document&);
