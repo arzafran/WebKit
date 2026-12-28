@@ -63,7 +63,7 @@ InlineIterator::SVGTextBoxIterator SVGTextBoxPainter::textBoxIterator() const
     return { m_textBox };
 }
 
-FloatRect selectionRectForTextFragment(const RenderSVGInlineText& renderer, TextDirection direction, const SVGTextFragment& fragment, unsigned startPosition, unsigned endPosition, const Style::ComputedStyle& style)
+LayoutRect scaledSelectionRectForTextFragment(const RenderSVGInlineText& renderer, TextDirection direction, const SVGTextFragment& fragment, unsigned startPosition, unsigned endPosition, const Style::ComputedStyle& style)
 {
     ASSERT(startPosition < endPosition);
 
@@ -81,12 +81,7 @@ FloatRect selectionRectForTextFragment(const RenderSVGInlineText& renderer, Text
     LayoutRect selectionRect { textOrigin, LayoutSize(0, LayoutUnit(fragment.height * scalingFactor)) };
     TextRun run = constructTextRun(renderer.text(), direction, style, fragment);
     scaledFont.adjustSelectionRectForText(run, { }, selectionRect, startPosition, endPosition);
-    FloatRect snappedSelectionRect = snapRectToDevicePixelsWithWritingDirection(selectionRect, renderer.documentState().deviceScaleFactor, run.ltr());
-    if (scalingFactor == 1)
-        return snappedSelectionRect;
-
-    snappedSelectionRect.scale(1 / scalingFactor);
-    return snappedSelectionRect;
+    return selectionRect;
 }
 
 void SVGTextBoxPainter::paintSelectionBackground()
@@ -128,8 +123,12 @@ void SVGTextBoxPainter::paintSelectionBackground()
         if (!fragmentTransform.isIdentity())
             m_paintInfo.context().concatCTM(fragmentTransform);
 
+        auto selectionRect = scaledSelectionRectForTextFragment(renderer(), m_textBox.direction(), fragment, fragmentStartPosition, fragmentEndPosition, style);
+        auto snappedRect = snapRectToDevicePixelsWithWritingDirection(selectionRect, renderer().documentState().deviceScaleFactor, m_textBox.direction() == TextDirection::LTR);
+        if (auto scalingFactor = renderer().scalingFactor(); scalingFactor != 1)
+            snappedRect.scale(1 / scalingFactor);
         m_paintInfo.context().setFillColor(backgroundColor);
-        m_paintInfo.context().fillRect(selectionRectForTextFragment(renderer(), m_textBox.direction(), fragment, fragmentStartPosition, fragmentEndPosition, style), backgroundColor);
+        m_paintInfo.context().fillRect(snappedRect, backgroundColor);
 
         m_paintingResourceMode = { };
     }

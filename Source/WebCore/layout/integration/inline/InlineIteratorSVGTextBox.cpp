@@ -104,7 +104,9 @@ LayoutRect SVGTextBox::localSelectionRect(unsigned start, unsigned end) const
         if (!mapStartEndPositionsIntoFragmentCoordinates(this->start(), fragment, fragmentStartPosition, fragmentEndPosition))
             continue;
 
-        FloatRect fragmentRect = selectionRectForTextFragment(protect(renderer()), direction(), fragment, fragmentStartPosition, fragmentEndPosition, style);
+        FloatRect fragmentRect = scaledSelectionRectForTextFragment(protect(renderer()), direction(), fragment, fragmentStartPosition, fragmentEndPosition, style);
+        if (auto scalingFactor = renderer().scalingFactor(); scalingFactor != 1)
+            fragmentRect.scale(1 / scalingFactor);
         fragment.buildFragmentTransform(fragmentTransform);
         if (!fragmentTransform.isIdentity())
             fragmentRect = fragmentTransform.mapRect(fragmentRect);
@@ -116,7 +118,7 @@ LayoutRect SVGTextBox::localSelectionRect(unsigned start, unsigned end) const
         return LayoutRect();
 
     selectionRect.move(-localToUserSpaceOffset());
-    return enclosingIntRect(selectionRect);
+    return enclosingLayoutRect(selectionRect);
 }
 
 const Vector<SVGTextFragment>& SVGTextBox::textFragments() const
