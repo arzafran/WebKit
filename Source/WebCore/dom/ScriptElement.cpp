@@ -667,9 +667,6 @@ void ScriptElement::executePendingScript(PendingScript& pendingScript)
                 registerImportMap(ScriptSourceCode(scriptContent(), m_taintedOrigin, URL(document->url()), pendingScript.startingPosition(), JSC::SourceProviderSourceType::ImportMap));
             else
                 registerSpeculationRules(ScriptSourceCode(scriptContent(), m_taintedOrigin, URL(document->url()), pendingScript.startingPosition(), JSC::SourceProviderSourceType::Program));
-            runRespectingUserGestureIndicator([&] {
-                dispatchLoadEvent();
-            });
         }
     }
 }
