@@ -592,11 +592,10 @@ void ScriptElement::runRespectingUserGestureIndicator(NOESCAPE const Function<vo
 void ScriptElement::executeScriptAndDispatchEvent(LoadableScript& loadableScript)
 {
     if (auto error = loadableScript.takeError()) {
-        // There are three types of errors in script loading, fetch error, parse error, and script error.
+        // There are two types of errors in script loading, fetch error and parse error.
         // 1. Fetch error dispatches an error event on <script> tag, but not on window.
         // 2. Parse error dispatches an error event on window, but not on <script>. And
         //    it still dispatches a load event on <script>.
-        // 3. Script error dispatches an error event on window.
         switch (error->type) {
         // Fetch error
         case LoadableScript::ErrorType::Fetch:
@@ -614,7 +613,11 @@ void ScriptElement::executeScriptAndDispatchEvent(LoadableScript& loadableScript
         }
 
         // Parse error
-        case LoadableScript::ErrorType::Resolve: {
+        case LoadableScript::ErrorType::Resolve:
+        case LoadableScript::ErrorType::Script: {
+            // https://html.spec.whatwg.org/multipage/scripting.html#execute-the-script-element
+            // Running a script with an error to rethrow reports the error to the global object. The script
+            // element still gets its load event, because the fetch succeeded.
             if (RefPtr frame = element().document().frame())
                 protect(frame->script())->reportExceptionFromScriptError(error.value(), loadableScript.isModuleScript());
             if (!loadableScript.isInlineModule()) {
@@ -622,17 +625,6 @@ void ScriptElement::executeScriptAndDispatchEvent(LoadableScript& loadableScript
                     dispatchLoadEvent();
                 });
             }
-            break;
-        }
-
-        // Script error
-        case LoadableScript::ErrorType::Script: {
-            // https://html.spec.whatwg.org/multipage/webappapis.html#report-the-exception
-            // An error value is present when there is a load failure that was
-            // not triggered during fetching. In this case, we need to report
-            // the exception to the global object.
-            if (RefPtr frame = element().document().frame())
-                protect(frame->script())->reportExceptionFromScriptError(error.value(), loadableScript.isModuleScript());
             break;
         }
         }
