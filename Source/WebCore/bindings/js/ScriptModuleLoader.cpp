@@ -234,13 +234,18 @@ JSC::JSPromise* ScriptModuleLoader::fetch(JSC::JSGlobalObject* jsGlobalObject, J
         referrerURL = referrer.isEmpty() ? baseURLForScriptWithoutURL() : responseURLFromRequestURL(referrer);
 
     if (m_ownerType == OwnerType::Document) {
+        // import() passes the response URL of the calling script. A static import passes the key of the importing module.
+        std::optional<ReferrerPolicy> referrerPolicy;
+        if (!referrer.isNull())
+            referrerPolicy = (parameters && parameters->isTopLevelModule() ? m_referrerPoliciesByResponseURL : m_referrerPoliciesByRequestURL).getOptional(referrer);
+
         Ref loader = CachedModuleScriptLoader::create(*this, deferred.get(), *downcast<CachedScriptFetcher>(scriptFetcher.get()), WTF::move(parameters));
         m_loaders.add(loader.copyRef());
 
         // Prevent non-normal worlds from loading with a service worker.
         auto serviceWorkersMode = currentWorld(*jsGlobalObject).isNormal() ? ServiceWorkersMode::All : ServiceWorkersMode::None;
 
-        if (!loader->load(downcast<Document>(m_context), WTF::move(completedURL), serviceWorkersMode, referrerURL)) {
+        if (!loader->load(downcast<Document>(m_context), WTF::move(completedURL), serviceWorkersMode, referrerURL, referrerPolicy)) {
             loader->clearClient();
             m_loaders.remove(WTF::move(loader));
             rejectToPropagateNetworkError(m_context, WTF::move(deferred), ModuleFetchFailureKind::WasPropagatedError, "Importing a module script failed."_s);
@@ -643,6 +648,13 @@ void ScriptModuleLoader::notifyFinished(ModuleScriptLoader& moduleScriptLoader, 
 
         URL responseURL = canonicalizeAndRegisterResponseURL(URL { cachedResource->response().url() }, cachedResource->hasRedirections(), cachedResource->response().source());
         m_requestURLToResponseURLMap.add(sourceURL.string(), WTF::move(responseURL));
+        // Other types cannot import, and a module of another type can have the same URL.
+        if (type == ModuleType::JavaScript || type == ModuleType::WebAssembly) {
+            if (auto referrerPolicy = loader.descendantReferrerPolicy()) {
+                m_referrerPoliciesByRequestURL.set(sourceURL.string(), *referrerPolicy);
+                m_referrerPoliciesByResponseURL.set(cachedResource->response().url().string(), *referrerPolicy);
+            }
+        }
         switch (type) {
         case ModuleType::JavaScript: {
             Ref cachedScript = downcast<CachedScript>(cachedResource);

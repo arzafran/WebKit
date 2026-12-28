@@ -56,7 +56,10 @@ public:
     void ref() const final { ModuleScriptLoader::ref(); }
     void deref() const final { ModuleScriptLoader::deref(); }
 
-    bool load(Document&, URL&& sourceURL, std::optional<ServiceWorkersMode>, const URL& referrer);
+    bool load(Document&, URL&& sourceURL, std::optional<ServiceWorkersMode>, const URL& referrer, std::optional<ReferrerPolicy>);
+
+    // The policy for the fetches of this module's descendants. Null means the script fetcher's own policy.
+    std::optional<ReferrerPolicy> descendantReferrerPolicy() const;
 
     CachedResource* cachedResource() LIFETIME_BOUND { return m_cachedResource.get(); }
     CachedScriptFetcher& scriptFetcher() { return downcast<CachedScriptFetcher>(ModuleScriptLoader::scriptFetcher()); }
@@ -73,6 +76,7 @@ private:
 
     CachedResourceHandle<CachedResource> m_cachedResource;
     URL m_sourceURL;
+    std::optional<ReferrerPolicy> m_referrerPolicy;
 };
 
 } // namespace WebCore

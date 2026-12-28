@@ -42,12 +42,12 @@ Ref<CachedScriptFetcher> CachedScriptFetcher::create(const AtomString& charset)
     return adoptRef(*new CachedScriptFetcher(charset));
 }
 
-CachedResourceHandle<CachedResource> CachedScriptFetcher::requestModuleResource(Document& document, const URL& sourceURL, FetchOptionsDestination destination, String&& integrity, std::optional<ServiceWorkersMode> serviceWorkersMode, const URL& referrer) const
+CachedResourceHandle<CachedResource> CachedScriptFetcher::requestModuleResource(Document& document, const URL& sourceURL, FetchOptionsDestination destination, String&& integrity, std::optional<ServiceWorkersMode> serviceWorkersMode, const URL& referrer, std::optional<ReferrerPolicy> referrerPolicy) const
 {
-    return requestResourceWithCache(document, sourceURL, destination, defaultCrossOriginModeForModule, WTF::move(integrity), { }, serviceWorkersMode, referrer);
+    return requestResourceWithCache(document, sourceURL, destination, defaultCrossOriginModeForModule, WTF::move(integrity), { }, serviceWorkersMode, referrer, referrerPolicy);
 }
 
-RefPtr<CachedResource> CachedScriptFetcher::requestResourceWithCache(Document& document, const URL& sourceURL, FetchOptionsDestination destination, const String& crossOriginMode, String&& integrity, std::optional<ResourceLoadPriority> resourceLoadPriority, std::optional<ServiceWorkersMode> serviceWorkersMode, const URL& referrer) const
+RefPtr<CachedResource> CachedScriptFetcher::requestResourceWithCache(Document& document, const URL& sourceURL, FetchOptionsDestination destination, const String& crossOriginMode, String&& integrity, std::optional<ResourceLoadPriority> resourceLoadPriority, std::optional<ServiceWorkersMode> serviceWorkersMode, const URL& referrer, std::optional<ReferrerPolicy> referrerPolicy) const
 {
     if (!document.settings().isScriptEnabled())
         return nullptr;
@@ -59,7 +59,7 @@ RefPtr<CachedResource> CachedScriptFetcher::requestResourceWithCache(Document& d
     options.sameOriginDataURLFlag = SameOriginDataURLFlag::Set;
     options.serviceWorkersMode = serviceWorkersMode.value_or(ServiceWorkersMode::All);
     options.integrity = WTF::move(integrity);
-    options.referrerPolicy = m_referrerPolicy;
+    options.referrerPolicy = referrerPolicy.value_or(m_referrerPolicy);
     options.priority = m_fetchPriority;
     options.nonce = m_nonce;
     options.destination = destination;

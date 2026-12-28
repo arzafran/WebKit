@@ -27,8 +27,10 @@
 
 #include "ModuleScriptLoader.h"
 #include "ModuleScriptLoaderClient.h"
+#include "ReferrerPolicy.h"
 #include <JavaScriptCore/JSCJSValue.h>
 #include <wtf/CheckedRef.h>
+#include <wtf/HashMap.h>
 #include <wtf/HashSet.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/RefPtr.h>
@@ -82,6 +84,9 @@ private:
 
     const CheckedRef<ScriptExecutionContext> m_context;
     MemoryCompactRobinHoodHashMap<String, URL> m_requestURLToResponseURLMap;
+    // The policies that modules pass on to their imports. Only for documents.
+    HashMap<String, ReferrerPolicy> m_referrerPoliciesByRequestURL;
+    HashMap<String, ReferrerPolicy> m_referrerPoliciesByResponseURL;
     HashSet<Ref<ModuleScriptLoader>> m_loaders;
     OwnerType m_ownerType;
 };

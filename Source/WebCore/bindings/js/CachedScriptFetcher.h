@@ -46,7 +46,7 @@ class CachedScriptFetcher : public JSC::ScriptFetcher {
 public:
     static constexpr ASCIILiteral defaultCrossOriginModeForModule { "anonymous"_s };
 
-    virtual CachedResourceHandle<CachedResource> requestModuleResource(Document&, const URL& sourceURL, FetchOptionsDestination, String&& integrity, std::optional<ServiceWorkersMode>, const URL& referrer) const;
+    virtual CachedResourceHandle<CachedResource> requestModuleResource(Document&, const URL& sourceURL, FetchOptionsDestination, String&& integrity, std::optional<ServiceWorkersMode>, const URL& referrer, std::optional<ReferrerPolicy>) const;
 
     NODELETE static Ref<CachedScriptFetcher> create(const AtomString& charset);
 
@@ -66,7 +66,7 @@ protected:
     {
     }
 
-    RefPtr<CachedResource> requestResourceWithCache(Document&, const URL& sourceURL, FetchOptionsDestination, const String& crossOriginMode, String&& integrity, std::optional<ResourceLoadPriority>, std::optional<ServiceWorkersMode>, const URL& referrer = { }) const;
+    RefPtr<CachedResource> requestResourceWithCache(Document&, const URL& sourceURL, FetchOptionsDestination, const String& crossOriginMode, String&& integrity, std::optional<ResourceLoadPriority>, std::optional<ServiceWorkersMode>, const URL& referrer = { }, std::optional<ReferrerPolicy> = std::nullopt) const;
 
 private:
     bool isCachedScriptFetcher() const final { return true; }

@@ -61,7 +61,7 @@ CachedModuleScriptLoader::~CachedModuleScriptLoader()
     }
 }
 
-bool CachedModuleScriptLoader::load(Document& document, URL&& sourceURL, std::optional<ServiceWorkersMode> serviceWorkersMode, const URL& referrer)
+bool CachedModuleScriptLoader::load(Document& document, URL&& sourceURL, std::optional<ServiceWorkersMode> serviceWorkersMode, const URL& referrer, std::optional<ReferrerPolicy> referrerPolicy)
 {
     ASSERT(m_promise);
     ASSERT(!m_cachedResource);
@@ -88,14 +88,23 @@ bool CachedModuleScriptLoader::load(Document& document, URL&& sourceURL, std::op
         }
     }
 
-    m_cachedResource = protect(scriptFetcher())->requestModuleResource(document, sourceURL, destination, WTF::move(integrity), serviceWorkersMode, referrer);
+    m_cachedResource = protect(scriptFetcher())->requestModuleResource(document, sourceURL, destination, WTF::move(integrity), serviceWorkersMode, referrer, referrerPolicy);
     if (!m_cachedResource)
         return false;
     m_sourceURL = WTF::move(sourceURL);
+    m_referrerPolicy = referrerPolicy;
 
     // If the content is already cached, this immediately calls notifyFinished.
     protect(m_cachedResource)->addClient(*this);
     return true;
+}
+
+std::optional<ReferrerPolicy> CachedModuleScriptLoader::descendantReferrerPolicy() const
+{
+    // https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script
+    if (auto policy = parseReferrerPolicy(m_cachedResource->response().httpHeaderField(HTTPHeaderName::ReferrerPolicy), ReferrerPolicySource::HTTPHeader))
+        return policy;
+    return m_referrerPolicy;
 }
 
 void CachedModuleScriptLoader::notifyFinished(CachedResource& resource, const NetworkLoadMetrics&, LoadWillContinueInAnotherProcess)
