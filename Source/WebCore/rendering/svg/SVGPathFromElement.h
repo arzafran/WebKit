@@ -24,6 +24,13 @@ namespace WebCore {
 class SVGElement;
 class Path;
 
+namespace Style {
+class ComputedStyle;
+}
+
 Path pathFromGraphicsElement(const SVGElement&);
+
+// Uses the given style for the geometry properties, so that it works for elements without a renderer.
+Path pathFromGraphicsElement(const SVGElement&, const Style::ComputedStyle*);
 
 } // namespace WebCore

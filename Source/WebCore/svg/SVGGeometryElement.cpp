@@ -31,6 +31,7 @@
 #include "RenderSVGShape.h"
 #include "SVGDocumentExtensions.h"
 #include "SVGParserUtilities.h"
+#include "SVGPathFromElement.h"
 #include "SVGPathUtilities.h"
 #include "SVGPoint.h"
 #include "SVGPropertyOwnerRegistry.h"
@@ -50,54 +51,44 @@ SVGGeometryElement::SVGGeometryElement(const QualifiedName& tagName, Document& d
     }
 }
 
-float SVGGeometryElement::calculateTotalLength() const
+Path SVGGeometryElement::equivalentPath() const
 {
     CheckedPtr renderer = this->renderer();
-    if (!renderer)
-        return 0;
+    if (!renderer) {
+        // The equivalent path only depends on the geometry properties, so it also exists with 'display: none'.
+        CheckedPtr style = const_cast<SVGGeometryElement&>(*this).computedStyle();
+        return pathFromGraphicsElement(*this, style.get());
+    }
 
-    if (CheckedPtr renderSVGShape = dynamicDowncast<LegacyRenderSVGShape>(*renderer))
-        return renderSVGShape->getTotalLength();
+    if (CheckedPtr shape = dynamicDowncast<LegacyRenderSVGShape>(*renderer); shape && shape->hasPath())
+        return shape->path();
 
-    if (CheckedPtr renderSVGShape = dynamicDowncast<RenderSVGShape>(*renderer))
-        return renderSVGShape->getTotalLength();
+    if (CheckedPtr shape = dynamicDowncast<RenderSVGShape>(*renderer); shape && shape->hasPath())
+        return shape->path();
 
-    ASSERT_NOT_REACHED();
-    return 0;
+    return pathFromGraphicsElement(*this);
 }
 
 float SVGGeometryElement::getTotalLength() const
 {
     protect(document())->updateLayoutIgnorePendingStylesheets({ LayoutOptions::TreatContentVisibilityHiddenAsVisible, LayoutOptions::TreatContentVisibilityAutoAsVisible }, this);
-    return calculateTotalLength();
-}
-
-ExceptionOr<Ref<SVGPoint>> SVGGeometryElement::calculatePointAtLength(float distance) const
-{
-    CheckedPtr renderer = this->renderer();
-    // Spec: If current element is a non-rendered element, throw an InvalidStateError.
-    if (!renderer)
-        return Exception { ExceptionCode::InvalidStateError };
-
-    // Spec: Return a newly created, detached SVGPoint object.
-    if (CheckedPtr renderSVGShape = dynamicDowncast<LegacyRenderSVGShape>(*renderer))
-        return SVGPoint::create(renderSVGShape->getPointAtLength(distance));
-
-    if (CheckedPtr renderSVGShape = dynamicDowncast<RenderSVGShape>(*renderer))
-        return SVGPoint::create(renderSVGShape->getPointAtLength(distance));
-
-    ASSERT_NOT_REACHED();
-    return Exception { ExceptionCode::InvalidStateError };
+    return equivalentPath().length();
 }
 
 ExceptionOr<Ref<SVGPoint>> SVGGeometryElement::getPointAtLength(float distance) const
 {
     protect(document())->updateLayoutIgnorePendingStylesheets({ LayoutOptions::TreatContentVisibilityHiddenAsVisible, LayoutOptions::TreatContentVisibilityAutoAsVisible }, this);
 
-    // Spec: Clamp distance to [0, length].
-    distance = clampTo<float>(distance, 0, calculateTotalLength());
+    // Spec: If it is not able to compute the total length of path, then throw.
+    auto path = equivalentPath();
+    if (path.isEmpty())
+        return Exception { ExceptionCode::InvalidStateError, "The element's path is empty."_s };
 
-    return calculatePointAtLength(distance);
+    // Spec: Clamp distance to [0, length].
+    distance = clampTo<float>(distance, 0, path.length());
+
+    // Spec: Return a newly created, detached SVGPoint object.
+    return SVGPoint::create(path.pointAtLength(distance));
 }
 
 bool SVGGeometryElement::isPointInFill(DOMPointInit&& pointInit)
