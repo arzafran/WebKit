@@ -32,9 +32,10 @@
 
 namespace WebCore {
 
-// Ensure style is up-to-date for font-relative units (e.g., ch).
+// Ensure style is up-to-date for font-relative units (e.g., ch), and layout for percentages,
+// which resolve against the size of the viewport.
 // https://www.w3.org/TR/css-values-3/#absolute-lengths
-static void updateStyleIfNeeded(const SVGElement* element, SVGLengthType type)
+static void updateStyleOrLayoutIfNeeded(const SVGElement* element, SVGLengthType type)
 {
     if (!element)
         return;
@@ -48,6 +49,9 @@ static void updateStyleIfNeeded(const SVGElement* element, SVGLengthType type)
     case SVGLengthType::Points:
     case SVGLengthType::Picas:
         return; // Absolute units don't need style update.
+    case SVGLengthType::Percentage:
+        protect(element->document())->updateLayoutIgnorePendingStylesheets({ LayoutOptions::TreatContentVisibilityHiddenAsVisible, LayoutOptions::TreatContentVisibilityAutoAsVisible }, element);
+        return;
     default:
         protect(element->document())->updateStyleIfNeeded(); // Font-relative units need style update.
     }
@@ -56,7 +60,7 @@ static void updateStyleIfNeeded(const SVGElement* element, SVGLengthType type)
 ExceptionOr<float> SVGLength::valueForBindings()
 {
     RefPtr element = contextElement();
-    updateStyleIfNeeded(element.get(), m_value.lengthType());
+    updateStyleOrLayoutIfNeeded(element.get(), m_value.lengthType());
 
     return m_value.valueForBindings(SVGLengthContext { element.get() });
 }
@@ -67,7 +71,7 @@ ExceptionOr<void> SVGLength::setValueForBindings(float value)
         return Exception { ExceptionCode::NoModificationAllowedError };
 
     RefPtr element = contextElement();
-    updateStyleIfNeeded(element.get(), m_value.lengthType());
+    updateStyleOrLayoutIfNeeded(element.get(), m_value.lengthType());
 
     auto result = m_value.setValue(SVGLengthContext { element.get() }, value);
     if (result.hasException())
@@ -87,12 +91,11 @@ ExceptionOr<void> SVGLength::convertToSpecifiedUnits(unsigned short unitType)
 
     RefPtr element = contextElement();
 
-    // Ensure style is up-to-date for font-relative units (em, ex, etc.) and percentages,
-    // which depend on computed style or viewport size for resolution.
-    if (element)
-        protect(element->document())->updateStyleIfNeeded();
+    auto targetType = static_cast<SVGLengthType>(unitType);
+    updateStyleOrLayoutIfNeeded(element.get(), m_value.lengthType());
+    updateStyleOrLayoutIfNeeded(element.get(), targetType);
 
-    auto result = m_value.convertToSpecifiedUnits(SVGLengthContext { element.get() }, static_cast<SVGLengthType>(unitType));
+    auto result = m_value.convertToSpecifiedUnits(SVGLengthContext { element.get() }, targetType);
     if (result.hasException())
         return result;
 
