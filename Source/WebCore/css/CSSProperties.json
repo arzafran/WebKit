@@ -11336,7 +11336,6 @@
                 {
                     "value": "distribute",
                     "status": "deprecated",
-                    "comment": "computes to -inter-character",
                     "url": "https://www.w3.org/TR/css-text-3/#valdef-text-justify-distribute"
                 }
             ],
@@ -11349,7 +11348,7 @@
                         "type": "TextJustify"
                     }
                 },
-                "parser": "<<values>>"
+                "parser": "auto | none | inter-word | inter-character | distribute@(aliased-to=inter-character)"
             },
             "specification": {
                 "category": "css-text",

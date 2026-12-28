@@ -1151,7 +1151,6 @@ template<> constexpr TextJustify fromCSSValueID(CSSValueID valueID)
     case CSSValueID::InterWord:
         return TextJustify::InterWord;
     case CSSValueID::InterCharacter:
-    case CSSValueID::Distribute:
         return TextJustify::InterCharacter;
     default:
         break;
