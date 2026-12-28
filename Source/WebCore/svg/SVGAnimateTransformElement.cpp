@@ -58,9 +58,13 @@ void SVGAnimateTransformElement::attributeChanged(const QualifiedName& name, con
 {
     auto oldType = m_type;
     if (name == SVGNames::typeAttr) {
-        m_type = SVGTransformList::parseTransformType(newValue).value_or(SVGTransformValue::SVG_TRANSFORM_UNKNOWN);
-        if (m_type == SVGTransformValue::SVG_TRANSFORM_MATRIX)
-            m_type = SVGTransformValue::SVG_TRANSFORM_UNKNOWN;
+        if (newValue.isNull())
+            m_type = SVGTransformValue::SVG_TRANSFORM_TRANSLATE;
+        else {
+            m_type = SVGTransformList::parseTransformType(newValue).value_or(SVGTransformValue::SVG_TRANSFORM_UNKNOWN);
+            if (m_type == SVGTransformValue::SVG_TRANSFORM_MATRIX)
+                m_type = SVGTransformValue::SVG_TRANSFORM_UNKNOWN;
+        }
     }
 
     SVGAnimateElementBase::attributeChanged(name, oldValue, newValue, attributeModificationReason);
