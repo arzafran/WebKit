@@ -682,8 +682,8 @@ FloatRect RenderSVGText::repaintRectInLocalCoordinates(RepaintRectCalculation re
 
 void RenderSVGText::updatePositionAndOverflow(const FloatRect& boundaries)
 {
+    m_objectBoundingBox = boundaries;
     if (pageSettings().layerBasedSVGEngineEnabled) {
-        m_objectBoundingBox = boundaries;
         m_cachedVisualOverflowRect = std::nullopt;
 
         setLocation(SVGContainerLayout::layoutLocationRelativeToContainer(*this));
@@ -696,8 +696,7 @@ void RenderSVGText::updatePositionAndOverflow(const FloatRect& boundaries)
     auto boundingRect = enclosingLayoutRect(boundaries);
     setLocation(boundingRect.location());
     setBorderBoxSize(boundingRect.size());
-    m_objectBoundingBox = boundingRect;
-    ASSERT(m_objectBoundingBox == borderBoxRectInContainer());
+    ASSERT(boundingRect == borderBoxRectInContainer());
 }
 
 void RenderSVGText::updateVisualOverflow()

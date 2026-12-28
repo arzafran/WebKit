@@ -154,10 +154,10 @@ void RenderSVGInline::absoluteQuads(Vector<FloatQuad>& quads, bool* wasFixed) co
     if (!textAncestor)
         return;
 
-    FloatRect textBoundingBox = textAncestor->strokeBoundingBox();
+    auto origin = textAncestor->objectBoundingBox().location();
     for (auto& box : InlineIterator::inlineBoxesFor(*this)) {
         auto boxRect = box.blockStartRelativePhysicalRect();
-        boxRect.moveBy(textBoundingBox.location());
+        boxRect.moveBy(origin);
         quads.append(localToAbsoluteQuad(boxRect, MapCoordinatesMode::UseTransforms, wasFixed));
     }
 }
