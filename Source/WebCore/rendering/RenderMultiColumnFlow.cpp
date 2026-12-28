@@ -404,7 +404,7 @@ LayoutSize RenderMultiColumnFlow::physicalTranslationFromFragmentToFlow(const Re
 {
     LayoutPoint logicalPoint = columnSet->physicalToBlockStartRelative(physicalPoint);
     LayoutPoint translatedPoint = columnSet->translateFragmentPointToFragmentedFlow(logicalPoint);
-    LayoutPoint physicalTranslatedPoint = columnSet->blockStartRelativeToPhysical(translatedPoint);
+    LayoutPoint physicalTranslatedPoint = blockStartRelativeToPhysical(translatedPoint);
     return physicalPoint - physicalTranslatedPoint;
 }
 
