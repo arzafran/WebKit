@@ -1495,6 +1495,8 @@ bool RenderBlock::isContainingBlockAncestorFor(RenderObject& renderer) const
 
 LayoutUnit RenderBlock::textIndentOffset() const
 {
+    if (style().textIndent().hanging)
+        return { };
     LayoutUnit cw;
     if (style().textIndent().amount.isPercentOrCalculated())
         cw = contentBoxLogicalWidth();
