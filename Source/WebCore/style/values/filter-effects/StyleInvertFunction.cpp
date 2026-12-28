@@ -31,6 +31,7 @@
 #include "ColorUtilities.h"
 #include "FEColorMatrix.h"
 #include "FilterOperation.h"
+#include "StyleFilterInterpolation.h"
 #include "StylePrimitiveNumericTypes+Conversions.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 
@@ -71,6 +72,14 @@ auto ToStyle<CSS::Invert>::operator()(const CSS::Invert& value, const BuilderSta
         ) };
     }
     return { .value = CSSFilterFunctionDescriptor<CSSValueID::Invert>::defaultValue };
+}
+
+// MARK: - Blending
+
+auto Blending<Invert>::blend(const Invert& from, const Invert& to, const BlendingContext& context) -> Invert
+{
+    static_assert(CSSFilterFunctionDescriptor<CSSValueID::Invert>::initialValueForInterpolation == 0_css_number);
+    return blendFilterFunctionParameter<Invert, CSSFilterFunctionDescriptor<CSSValueID::Invert>::initialValueForInterpolation>(from, to, context);
 }
 
 // MARK: - Evaluation

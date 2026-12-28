@@ -66,6 +66,12 @@ DEFINE_TYPE_WRAPPER_GET(Sepia, value);
 template<> struct ToCSS<Sepia> { auto operator()(const Sepia&, const Style::ComputedStyle&) -> CSS::Sepia; };
 template<> struct ToStyle<CSS::Sepia> { auto operator()(const CSS::Sepia&, const BuilderState&) -> Sepia; };
 
+// MARK: - Blending
+
+template<> struct Blending<Sepia> {
+    NODELETE Sepia blend(const Sepia&, const Sepia&, const BlendingContext&);
+};
+
 // MARK: - Evaluation
 
 template<> struct Evaluation<Sepia, Ref<FilterEffect>> { auto operator()(const Sepia&) -> Ref<FilterEffect>; };

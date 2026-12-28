@@ -25,12 +25,11 @@
 #include "config.h"
 #include "StyleSaturateFunction.h"
 
-#include "AnimationUtilities.h"
 #include "CSSFilterFunctionDescriptor.h"
 #include "CSSSaturateFunction.h"
 #include "FEColorMatrix.h"
 #include "FilterOperation.h"
-#include "StylePrimitiveNumericTypes+Blending.h"
+#include "StyleFilterInterpolation.h"
 #include "StylePrimitiveNumericTypes+Conversions.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 
@@ -73,20 +72,8 @@ auto ToStyle<CSS::Saturate>::operator()(const CSS::Saturate& value, const Builde
 
 auto Blending<Saturate>::blend(const Saturate& from, const Saturate& to, const BlendingContext& context) -> Saturate
 {
-    // Accumulate needs to be special cased for filter functions with "initial values
-    // for interpolation of 1" to use the formula "Vresult = Va + Vb - 1".
-    // https://drafts.csswg.org/filter-effects/#accumulation
     static_assert(CSSFilterFunctionDescriptor<CSSValueID::Saturate>::initialValueForInterpolation == 1_css_number);
-
-    if (context.compositeOperation == CompositeOperation::Accumulate) {
-        return { Saturate::Parameter {
-            CSS::clampToRange<Saturate::Parameter::range, typename Saturate::Parameter::ResolvedValueType>(
-                from.value.value + to.value.value - 1
-            )
-        } };
-    }
-
-    return { Style::blend(from.value, to.value, context) };
+    return blendFilterFunctionParameter<Saturate, CSSFilterFunctionDescriptor<CSSValueID::Saturate>::initialValueForInterpolation>(from, to, context);
 }
 
 // MARK: - Evaluation

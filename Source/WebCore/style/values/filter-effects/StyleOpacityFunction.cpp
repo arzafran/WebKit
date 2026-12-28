@@ -25,14 +25,13 @@
 #include "config.h"
 #include "StyleOpacityFunction.h"
 
-#include "AnimationUtilities.h"
 #include "CSSFilterFunctionDescriptor.h"
 #include "CSSOpacityFunction.h"
 #include "ColorMatrix.h"
 #include "ColorUtilities.h"
 #include "FEColorMatrix.h"
 #include "FilterOperation.h"
-#include "StylePrimitiveNumericTypes+Blending.h"
+#include "StyleFilterInterpolation.h"
 #include "StylePrimitiveNumericTypes+Conversions.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 
@@ -75,20 +74,8 @@ auto ToStyle<CSS::Opacity>::operator()(const CSS::Opacity& value, const BuilderS
 
 auto Blending<OpacityParameters>::blend(const OpacityParameters& from, const OpacityParameters& to, const BlendingContext& context) -> OpacityParameters
 {
-    // Accumulate needs to be special cased for filter functions with "initial values
-    // for interpolation of 1" to use the formula "Vresult = Va + Vb - 1".
-    // https://drafts.csswg.org/filter-effects/#accumulation
     static_assert(CSSFilterFunctionDescriptor<CSSValueID::Opacity>::initialValueForInterpolation == 1_css_number);
-
-    if (context.compositeOperation == CompositeOperation::Accumulate) {
-        return { OpacityParameters::Parameter {
-            CSS::clampToRange<OpacityParameters::Parameter::range, typename OpacityParameters::Parameter::ResolvedValueType>(
-                from.value.value + to.value.value - 1
-            )
-        } };
-    }
-
-    return { Style::blend(from.value, to.value, context) };
+    return blendFilterFunctionParameter<OpacityParameters, CSSFilterFunctionDescriptor<CSSValueID::Opacity>::initialValueForInterpolation>(from, to, context);
 }
 
 // MARK: - Evaluation

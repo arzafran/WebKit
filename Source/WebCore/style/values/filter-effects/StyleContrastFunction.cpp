@@ -25,14 +25,13 @@
 #include "config.h"
 #include "StyleContrastFunction.h"
 
-#include "AnimationUtilities.h"
 #include "CSSContrastFunction.h"
 #include "CSSFilterFunctionDescriptor.h"
 #include "ColorMatrix.h"
 #include "ColorUtilities.h"
 #include "FEColorMatrix.h"
 #include "FilterOperation.h"
-#include "StylePrimitiveNumericTypes+Blending.h"
+#include "StyleFilterInterpolation.h"
 #include "StylePrimitiveNumericTypes+Conversions.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 
@@ -79,20 +78,8 @@ auto ToStyle<CSS::Contrast>::operator()(const CSS::Contrast& value, const Builde
 
 auto Blending<Contrast>::blend(const Contrast& from, const Contrast& to, const BlendingContext& context) -> Contrast
 {
-    // Accumulate needs to be special cased for filter functions with "initial values
-    // for interpolation of 1" to use the formula "Vresult = Va + Vb - 1".
-    // https://drafts.csswg.org/filter-effects/#accumulation
     static_assert(CSSFilterFunctionDescriptor<CSSValueID::Contrast>::initialValueForInterpolation == 1_css_number);
-
-    if (context.compositeOperation == CompositeOperation::Accumulate) {
-        return { Contrast::Parameter {
-            CSS::clampToRange<Contrast::Parameter::range, typename Contrast::Parameter::ResolvedValueType>(
-                from.value.value + to.value.value - 1
-            )
-        } };
-    }
-
-    return { Style::blend(from.value, to.value, context) };
+    return blendFilterFunctionParameter<Contrast, CSSFilterFunctionDescriptor<CSSValueID::Contrast>::initialValueForInterpolation>(from, to, context);
 }
 
 // MARK: - Evaluation

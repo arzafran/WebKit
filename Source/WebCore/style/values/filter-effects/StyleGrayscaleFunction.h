@@ -66,6 +66,12 @@ DEFINE_TYPE_WRAPPER_GET(Grayscale, value);
 template<> struct ToCSS<Grayscale> { auto operator()(const Grayscale&, const Style::ComputedStyle&) -> CSS::Grayscale; };
 template<> struct ToStyle<CSS::Grayscale> { auto operator()(const CSS::Grayscale&, const BuilderState&) -> Grayscale; };
 
+// MARK: - Blending
+
+template<> struct Blending<Grayscale> {
+    NODELETE Grayscale blend(const Grayscale&, const Grayscale&, const BlendingContext&);
+};
+
 // MARK: - Evaluation
 
 template<> struct Evaluation<Grayscale, Ref<FilterEffect>> { auto operator()(const Grayscale&) -> Ref<FilterEffect>; };

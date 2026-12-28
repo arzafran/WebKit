@@ -66,6 +66,12 @@ DEFINE_TYPE_WRAPPER_GET(Invert, value);
 template<> struct ToCSS<Invert> { auto operator()(const Invert&, const Style::ComputedStyle&) -> CSS::Invert; };
 template<> struct ToStyle<CSS::Invert> { auto operator()(const CSS::Invert&, const BuilderState&) -> Invert; };
 
+// MARK: - Blending
+
+template<> struct Blending<Invert> {
+    NODELETE Invert blend(const Invert&, const Invert&, const BlendingContext&);
+};
+
 // MARK: - Evaluation
 
 template<> struct Evaluation<Invert, Ref<FilterEffect>> { auto operator()(const Invert&) -> Ref<FilterEffect>; };

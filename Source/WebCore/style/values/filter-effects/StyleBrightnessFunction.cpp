@@ -25,14 +25,13 @@
 #include "config.h"
 #include "StyleBrightnessFunction.h"
 
-#include "AnimationUtilities.h"
 #include "CSSBrightnessFunction.h"
 #include "CSSFilterFunctionDescriptor.h"
 #include "ColorMatrix.h"
 #include "ColorUtilities.h"
 #include "FEColorMatrix.h"
 #include "FilterOperation.h"
-#include "StylePrimitiveNumericTypes+Blending.h"
+#include "StyleFilterInterpolation.h"
 #include "StylePrimitiveNumericTypes+Conversions.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 
@@ -77,20 +76,8 @@ auto ToStyle<CSS::Brightness>::operator()(const CSS::Brightness& value, const Bu
 
 auto Blending<Brightness>::blend(const Brightness& from, const Brightness& to, const BlendingContext& context) -> Brightness
 {
-    // Accumulate needs to be special cased for filter functions with "initial values
-    // for interpolation of 1" to use the formula "Vresult = Va + Vb - 1".
-    // https://drafts.csswg.org/filter-effects/#accumulation
     static_assert(CSSFilterFunctionDescriptor<CSSValueID::Brightness>::initialValueForInterpolation == 1_css_number);
-
-    if (context.compositeOperation == CompositeOperation::Accumulate) {
-        return { Brightness::Parameter {
-            CSS::clampToRange<Brightness::Parameter::range, typename Brightness::Parameter::ResolvedValueType>(
-                from.value.value + to.value.value - 1
-            )
-        } };
-    }
-
-    return { Style::blend(from.value, to.value, context) };
+    return blendFilterFunctionParameter<Brightness, CSSFilterFunctionDescriptor<CSSValueID::Brightness>::initialValueForInterpolation>(from, to, context);
 }
 
 // MARK: - Evaluation

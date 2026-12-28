@@ -28,10 +28,50 @@
 #pragma once
 
 #include <WebCore/AnimationUtilities.h>
+#include <WebCore/CSSPrimitiveNumericRange.h>
 #include <WebCore/CompositeOperation.h>
+#include <WebCore/StylePrimitiveNumericTypes.h>
 #include <algorithm>
 
 namespace WebCore::Style {
+
+template<typename T>
+concept HasNumberParameter = requires {
+    typename T::Parameter;
+} && std::same_as<typename T::Parameter, Number<T::Parameter::range>>;
+
+template<typename FilterType>
+constexpr auto clampFilterFunctionParameter(const FilterType& value) -> FilterType
+{
+    return { CSS::clampingToRangeOf<typename FilterType::Parameter>(value.value.value) };
+}
+
+// Keep intermediate accumulated values unclamped until interpolation finishes, then clamp to the parameter range on Replace.
+// https://drafts.csswg.org/css-values/#combining-range
+template<typename FilterType, auto initialValueForInterpolation>
+auto blendFilterFunctionParameter(const FilterType& from, const FilterType& to, const BlendingContext& context) -> FilterType
+{
+    if (context.compositeOperation == CompositeOperation::Accumulate) {
+        if constexpr (initialValueForInterpolation == CSS::Literals::number(1))
+            return { typename FilterType::Parameter { from.value.value + to.value.value - 1 } };
+        return { typename FilterType::Parameter { WebCore::blend(from.value.value, to.value.value, context) } };
+    }
+
+    return clampFilterFunctionParameter(FilterType { typename FilterType::Parameter { WebCore::blend(from.value.value, to.value.value, context) } });
+}
+
+template<typename FilterValue>
+auto clampFilterValue(const FilterValue& filterValue) -> FilterValue
+{
+    return WTF::switchOn(filterValue.value,
+        []<CSSValueID C, HasNumberParameter T>(const FunctionNotation<C, T>& function) -> FilterValue {
+            return FunctionNotation<C, T> { clampFilterFunctionParameter(*function) };
+        },
+        [](const auto& function) -> FilterValue {
+            return function;
+        }
+    );
+}
 
 // Generic implementation of interpolation for filter lists for use by both `Style::Filter` and `Style::AppleColorFilter`.
 // https://drafts.fxtf.org/filter-effects/#interpolation-of-filters
@@ -122,7 +162,12 @@ auto blendFilterLists(const FilterList& from, const FilterList& to, const Style:
 
     if (context.isDiscrete) {
         ASSERT(!context.progress || context.progress == 1.0);
-        return context.progress ? to : from;
+        auto& result = context.progress ? to : from;
+        if (context.compositeOperation == CompositeOperation::Accumulate)
+            return result;
+        return FilterList::map(result, [](const auto& filterValue) {
+            return clampFilterValue(filterValue);
+        });
     }
 
     auto fromLength = from.size();

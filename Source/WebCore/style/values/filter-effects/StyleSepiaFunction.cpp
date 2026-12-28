@@ -30,6 +30,7 @@
 #include "ColorMatrix.h"
 #include "FEColorMatrix.h"
 #include "FilterOperation.h"
+#include "StyleFilterInterpolation.h"
 #include "StylePrimitiveNumericTypes+Conversions.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 
@@ -66,6 +67,14 @@ auto ToStyle<CSS::Sepia>::operator()(const CSS::Sepia& value, const BuilderState
         ) };
     }
     return { .value = CSSFilterFunctionDescriptor<CSSValueID::Sepia>::defaultValue };
+}
+
+// MARK: - Blending
+
+auto Blending<Sepia>::blend(const Sepia& from, const Sepia& to, const BlendingContext& context) -> Sepia
+{
+    static_assert(CSSFilterFunctionDescriptor<CSSValueID::Sepia>::initialValueForInterpolation == 0_css_number);
+    return blendFilterFunctionParameter<Sepia, CSSFilterFunctionDescriptor<CSSValueID::Sepia>::initialValueForInterpolation>(from, to, context);
 }
 
 // MARK: - Evaluation

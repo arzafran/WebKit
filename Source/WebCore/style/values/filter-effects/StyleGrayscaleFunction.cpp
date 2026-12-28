@@ -30,6 +30,7 @@
 #include "ColorMatrix.h"
 #include "FEColorMatrix.h"
 #include "FilterOperation.h"
+#include "StyleFilterInterpolation.h"
 #include "StylePrimitiveNumericTypes+Conversions.h"
 #include "StylePrimitiveNumericTypes+Evaluation.h"
 
@@ -66,6 +67,14 @@ auto ToStyle<CSS::Grayscale>::operator()(const CSS::Grayscale& value, const Buil
         ) };
     }
     return { .value = CSSFilterFunctionDescriptor<CSSValueID::Grayscale>::defaultValue };
+}
+
+// MARK: - Blending
+
+auto Blending<Grayscale>::blend(const Grayscale& from, const Grayscale& to, const BlendingContext& context) -> Grayscale
+{
+    static_assert(CSSFilterFunctionDescriptor<CSSValueID::Grayscale>::initialValueForInterpolation == 0_css_number);
+    return blendFilterFunctionParameter<Grayscale, CSSFilterFunctionDescriptor<CSSValueID::Grayscale>::initialValueForInterpolation>(from, to, context);
 }
 
 // MARK: - Evaluation
