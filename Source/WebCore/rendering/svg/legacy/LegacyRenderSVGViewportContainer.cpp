@@ -25,6 +25,7 @@
 #include "LegacyRenderSVGModelObjectInlines.h"
 
 #include "GraphicsContext.h"
+#include "Path.h"
 #include "RenderView.h"
 #include "SVGElementTypeHelpers.h"
 #include "SVGSVGElement.h"
@@ -54,8 +55,18 @@ void LegacyRenderSVGViewportContainer::determineIfLayoutSizeChanged()
 
 void LegacyRenderSVGViewportContainer::applyViewportClip(PaintInfo& paintInfo)
 {
-    if (SVGRenderSupport::isOverflowHidden(*this))
-        paintInfo.context().clip(m_viewport);
+    if (!SVGRenderSupport::isOverflowHidden(*this))
+        return;
+
+    if (m_elementTransform.preservesAxisAlignment()) {
+        paintInfo.context().clip(m_elementTransform.mapRect(m_viewport));
+        return;
+    }
+
+    Path clip;
+    clip.addRect(m_viewport);
+    clip.transform(m_elementTransform);
+    paintInfo.context().clipPath(clip);
 }
 
 void LegacyRenderSVGViewportContainer::calcViewport()
@@ -75,11 +86,16 @@ void LegacyRenderSVGViewportContainer::calcViewport()
 
 bool LegacyRenderSVGViewportContainer::calculateLocalTransform()
 {
+    auto elementTransform = protect(svgSVGElement())->animatedLocalTransform();
+    if (elementTransform != m_elementTransform) {
+        m_elementTransform = elementTransform;
+        m_needsTransformUpdate = true;
+    }
     m_didTransformToRootUpdate = m_needsTransformUpdate || SVGRenderSupport::transformToRootChanged(protect(parent()));
     if (!m_needsTransformUpdate)
         return false;
 
-    m_localToParentTransform = AffineTransform::makeTranslation(toFloatSize(m_viewport.location())) * viewportTransform();
+    m_localToParentTransform = m_elementTransform * AffineTransform::makeTranslation(toFloatSize(m_viewport.location())) * viewportTransform();
     m_needsTransformUpdate = false;
     return true;
 }
@@ -91,16 +107,18 @@ AffineTransform LegacyRenderSVGViewportContainer::viewportTransform() const
 
 bool LegacyRenderSVGViewportContainer::pointIsInsideViewportClip(const FloatPoint& pointInParent)
 {
-    // Respect the viewport clip (which is in parent coords)
+    auto inverse = m_elementTransform.inverse();
+    if (!inverse)
+        return false;
     if (!SVGRenderSupport::isOverflowHidden(*this))
         return true;
 
-    return m_viewport.contains(pointInParent);
+    return m_viewport.contains(inverse->mapPoint(pointInParent));
 }
 
 void LegacyRenderSVGViewportContainer::paint(PaintInfo& paintInfo, const LayoutPoint& paintOffset)
 {
-    if (svgSVGElement().viewBoxDisablesPainting())
+    if (svgSVGElement().viewBoxDisablesPainting() || !m_elementTransform.isInvertible())
         return;
 
     LegacyRenderSVGContainer::paint(paintInfo, paintOffset);
