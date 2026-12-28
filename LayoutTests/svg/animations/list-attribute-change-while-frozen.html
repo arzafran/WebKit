@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<title>Changing a list attribute while its animation is frozen keeps the animated value</title>
+<script src="../../resources/testharness.js"></script>
+<script src="../../resources/testharnessreport.js"></script>
+<svg id="svg" width="300" height="100">
+  <text id="attribute" x="10" y="20">A<animate attributeName="x" to="100" begin="0s" dur="1s" fill="freeze"/></text>
+  <text id="dom" x="10" y="40">A<animate attributeName="x" to="100" begin="0s" dur="1s" fill="freeze"/></text>
+  <text id="plain" x="10 20" y="60" rotate="10 20">AB</text>
+  <g id="group" transform="translate(1 2)"></g>
+</svg>
+<script>
+const svg = document.getElementById("svg");
+svg.pauseAnimations();
+svg.setCurrentTime(2);
+
+function testFrozen(id, change, description) {
+    test(() => {
+        const text = document.getElementById(id);
+        const item = text.x.animVal.getItem(0);
+        assert_equals(item.value, 100, "animVal before the change");
+
+        change(text);
+        assert_equals(text.x.baseVal.getItem(0).value, 50, "baseVal after the change");
+        assert_equals(text.x.animVal.getItem(0).value, 100, "animVal after the change");
+        assert_equals(text.x.animVal.getItem(0), item, "animVal item after the change");
+        assert_approx_equals(text.getStartPositionOfChar(0).x, 100, 0.5, "rendered position after the change");
+    }, description);
+}
+
+testFrozen("attribute", text => text.setAttribute("x", "50"), "setAttribute()");
+testFrozen("dom", text => text.x.baseVal.getItem(0).value = 50, "baseVal item");
+
+test(() => {
+    const text = document.getElementById("plain");
+    const length = text.x.animVal.getItem(0);
+    const removedLength = text.x.animVal.getItem(1);
+    const number = text.rotate.animVal.getItem(0);
+    text.setAttribute("x", "30");
+    text.setAttribute("rotate", "40 50 60");
+
+    assert_equals(length.value, 30);
+    assert_equals(text.x.animVal.getItem(0), length);
+    assert_equals(text.x.animVal.numberOfItems, 1);
+    assert_equals(removedLength.value, 20, "an item that left the list keeps its value");
+    assert_equals(number.value, 40);
+    assert_equals(text.rotate.animVal.getItem(0), number);
+    assert_equals(text.rotate.animVal.numberOfItems, 3);
+}, "Without an animation, animVal items held by script follow the attribute");
+
+test(() => {
+    const group = document.getElementById("group");
+    const transform = group.transform.animVal.getItem(0);
+    const matrix = transform.matrix;
+    group.setAttribute("transform", "scale(3)");
+
+    assert_equals(transform.type, SVGTransform.SVG_TRANSFORM_SCALE);
+    assert_equals(matrix.a, 3);
+    assert_equals(matrix.e, 0);
+    assert_equals(group.transform.animVal.getItem(0), transform);
+}, "Without an animation, an animVal transform held by script follows the attribute");
+</script>

@@ -37,14 +37,15 @@ public:
     using Base::items;
     using Base::size;
 
+    // Updates the items in place, like updateItems(), so a script holding one of them still sees the list.
     SVGValuePropertyList& operator=(const SVGValuePropertyList& other)
     {
         if (this == &other)
             return *this;
 
-        clearItems();
-        for (const auto& item : other.items())
-            append(PropertyType::create(item->value()));
+        resize(other.size());
+        for (size_t index = 0; index < other.size(); ++index)
+            protect(items()[index])->setValue(other.items()[index]->value());
         return *this;
     }
 

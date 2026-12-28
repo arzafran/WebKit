@@ -47,13 +47,11 @@ public:
     }
 
     // Used by SVGElement::attributeChanged(). Parsing writes straight into m_baseVal without going
-    // through commitPropertyChange(), so refresh an animVal the bindings already hold, the way
-    // SVGAnimatedValueProperty::setBaseValInternal() does for single values.
+    // through commitPropertyChange(), so refresh an animVal the bindings already hold.
     bool parseBaseVal(StringView value)
     {
         bool result = m_baseVal->parse(value);
-        if (RefPtr animVal = m_animVal)
-            *animVal = m_baseVal;
+        updateAnimValFromBaseVal();
         return result;
     }
 
@@ -147,11 +145,20 @@ protected:
             animVal->detach();
     }
 
+    void updateAnimValFromBaseVal()
+    {
+        // While animating, m_animVal holds the animated value. A frozen or paused animation is not
+        // sampled again, so overwriting it here would lose that value.
+        if (this->isAnimating())
+            return;
+        if (RefPtr animVal = m_animVal)
+            *animVal = m_baseVal;
+    }
+
     // Called when m_baseVal changes or an item in m_baseVal changes.
     void commitPropertyChange(SVGProperty* property) override
     {
-        if (RefPtr animVal = m_animVal)
-            *animVal = m_baseVal;
+        updateAnimValFromBaseVal();
         Base::commitPropertyChange(property);
     }
 
