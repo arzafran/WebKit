@@ -34,11 +34,13 @@ class FloatRect;
 class FontCascade;
 class TextRun;
 
+enum class TextDecorationSkipInk : uint8_t;
+
 struct FloatSegment;
 
 class GlyphInkIntersections {
 public:
-    static Vector<FloatSegment> segments(const FontCascade&, const TextRun&, const FloatPoint& textOrigin, const FloatRect& lineExtents);
+    static Vector<FloatSegment> segments(const FontCascade&, const TextRun&, const FloatPoint& textOrigin, const FloatRect& lineExtents, TextDecorationSkipInk);
 };
 
 } // namespace WebCore

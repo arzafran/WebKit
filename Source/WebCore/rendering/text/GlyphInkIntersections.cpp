@@ -32,6 +32,7 @@
 #include "FontInlines.h"
 #include "GlyphBuffer.h"
 #include "Path.h"
+#include "RenderStyleConstants.h"
 #include "TextRun.h"
 #include <iterator>
 #include <unicode/uchar.h>
@@ -241,7 +242,7 @@ GlyphInkIterator& GlyphInkIterator::operator++()
     return *this;
 }
 
-Vector<FloatSegment> GlyphInkIntersections::segments(const FontCascade& font, const TextRun& run, const FloatPoint& textOrigin, const FloatRect& lineExtents)
+Vector<FloatSegment> GlyphInkIntersections::segments(const FontCascade& font, const TextRun& run, const FloatPoint& textOrigin, const FloatRect& lineExtents, TextDecorationSkipInk skipInk)
 {
     Vector<FloatSegment> result;
     if (font.isLoadingCustomFonts())
@@ -255,7 +256,9 @@ Vector<FloatSegment> GlyphInkIntersections::segments(const FontCascade& font, co
     FloatPoint origin = textOrigin + WebCore::size(glyphBuffer.initialAdvance());
     for (auto& glyph : GlyphInkIterator::Range { run, glyphBuffer, origin }) {
         GlyphIterationState info = { FloatPoint(0, 0), FloatPoint(0, 0), lineExtents.y(), lineExtents.y() + lineExtents.height(), lineExtents.x() + lineExtents.width(), lineExtents.x() };
-        switch (glyph.underlineType()) {
+        // `text-decoration-skip-ink: all` requires skipping glyph ink even in scripts that `auto` draws over.
+        auto underlineType = skipInk == TextDecorationSkipInk::All ? GlyphUnderlineType::SkipDescenders : glyph.underlineType();
+        switch (underlineType) {
         case GlyphUnderlineType::SkipDescenders: {
             Path path = glyph.path();
             path.applyElements([&](const PathElement& element) {

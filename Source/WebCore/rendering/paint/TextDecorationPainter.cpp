@@ -212,7 +212,7 @@ void TextDecorationPainter::paintBackgroundDecorations(const Style::ComputedStyl
                 || style.textDecorationSkipInk() == TextDecorationSkipInk::All)) {
                 if (!m_context.paintingDisabled()) {
                     auto underlineBoundingBox = m_context.computeUnderlineBoundsForText(paintRect, m_isPrinting);
-                    auto intersections = GlyphInkIntersections::segments(m_font, textRun, decorationGeometry.textOrigin, underlineBoundingBox);
+                    auto intersections = GlyphInkIntersections::segments(m_font, textRun, decorationGeometry.textOrigin, underlineBoundingBox, style.textDecorationSkipInk());
                     if (!intersections.isEmpty()) {
                         auto dilationAmount = std::min(underlineBoundingBox.height(), style.metricsOfPrimaryFont().height() / 5);
                         auto boundaries = differenceWithDilation({ 0, paintRect.width() }, WTF::move(intersections), dilationAmount);
