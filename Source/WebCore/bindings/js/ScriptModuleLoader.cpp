@@ -177,17 +177,22 @@ static void rejectToPropagateNetworkError(ScriptExecutionContext& context, Ref<D
     });
 }
 
-static void rejectWithFetchError(ScriptExecutionContext& context, Ref<DeferredPromise>&& deferred, ExceptionCode ec, String&& message)
+static void rejectWithFetchErrorImmediately(DeferredPromise& deferred, ExceptionCode ec, const String& message)
 {
     // Used to signal to the promise client that the failure was from a fetch, but not one that was propagated from another context.
+    deferred.rejectWithCallback([&](JSDOMGlobalObject& jsGlobalObject) {
+        JSC::VM& vm = jsGlobalObject.vm();
+        JSC::JSObject* error = downcast<JSC::JSObject>(createDOMException(&jsGlobalObject, ec, message));
+        ASSERT(error);
+        error->putDirect(vm, JSC::Identifiers::moduleFetchFailureKindPrivateName(), JSC::jsNumber(std::to_underlying(ModuleFetchFailureKind::WasFetchError)));
+        return error;
+    });
+}
+
+static void rejectWithFetchError(ScriptExecutionContext& context, Ref<DeferredPromise>&& deferred, ExceptionCode ec, String&& message)
+{
     context.queueTask(TaskSource::Networking, [deferred = WTF::move(deferred), ec, message = WTF::move(message)] {
-        deferred->rejectWithCallback([&] (JSDOMGlobalObject& jsGlobalObject) {
-            JSC::VM& vm = jsGlobalObject.vm();
-            JSC::JSObject* error = downcast<JSC::JSObject>(createDOMException(&jsGlobalObject, ec, message));
-            ASSERT(error);
-            error->putDirect(vm, JSC::Identifiers::moduleFetchFailureKindPrivateName(), JSC::jsNumber(std::to_underlying(ModuleFetchFailureKind::WasFetchError)));
-            return error;
-        });
+        rejectWithFetchErrorImmediately(deferred, ec, message);
     });
 }
 
@@ -318,11 +323,12 @@ JSC::JSValue ScriptModuleLoader::evaluate(JSC::JSGlobalObject* jsGlobalObject, J
     return JSC::jsUndefined();
 }
 
-static JSC::JSPromise* rejectPromise(ScriptExecutionContext& context, JSDOMGlobalObject& globalObject, ExceptionCode ec, String&& message)
+// For import() calls that fail before anything is fetched. HostLoadImportedModule finishes these without queueing a task.
+static JSC::JSPromise* rejectPromise(JSDOMGlobalObject& globalObject, ExceptionCode ec, const String& message)
 {
     auto* jsPromise = JSC::JSPromise::create(globalObject.vm(), globalObject.promiseStructure());
     RELEASE_ASSERT(jsPromise);
-    rejectWithFetchError(context, DeferredPromise::create(globalObject, *jsPromise), ec, WTF::move(message));
+    rejectWithFetchErrorImmediately(DeferredPromise::create(globalObject, *jsPromise), ec, message);
     return jsPromise;
 }
 
@@ -336,7 +342,7 @@ JSC::JSPromise* ScriptModuleLoader::importModule(JSC::JSGlobalObject* jsGlobalOb
     // If settings object's global object implements WorkletGlobalScope or ServiceWorkerGlobalScope, then:
     if (is<WorkletGlobalScope>(m_context) || is<ServiceWorkerGlobalScope>(m_context)) {
         scope.release();
-        return rejectPromise(m_context, globalObject, ExceptionCode::TypeError, "Dynamic-import is not available in Worklets or ServiceWorkers"_s);
+        return rejectPromise(globalObject, ExceptionCode::TypeError, "Dynamic-import is not available in Worklets or ServiceWorkers"_s);
     }
 
     auto reject = [&](auto& scope) {
@@ -390,7 +396,7 @@ JSC::JSPromise* ScriptModuleLoader::importModule(JSC::JSGlobalObject* jsGlobalOb
         baseURL = URL { protect(sourceOrigin.string()) };
         if (!baseURL.isValid()) {
             scope.release();
-            return rejectPromise(m_context, globalObject, ExceptionCode::TypeError, "Importer module key is not a Symbol or a String."_s);
+            return rejectPromise(globalObject, ExceptionCode::TypeError, "Importer module key is not a Symbol or a String."_s);
         }
 
         URL moduleURL = globalObject.importMap().resolve(specifier->get(), baseURL);
@@ -416,7 +422,7 @@ JSC::JSPromise* ScriptModuleLoader::importModule(JSC::JSGlobalObject* jsGlobalOb
 
     if (!baseURL.isValid()) {
         scope.release();
-        return rejectPromise(m_context, globalObject, ExceptionCode::TypeError, "Cannot import a module from a document with no base URL."_s);
+        return rejectPromise(globalObject, ExceptionCode::TypeError, "Cannot import a module from a document with no base URL."_s);
     }
 
     ASSERT(scriptFetcher);
