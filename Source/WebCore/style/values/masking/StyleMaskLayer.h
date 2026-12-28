@@ -85,6 +85,13 @@ struct MaskLayer {
     CompositeOperator composite() const { return static_cast<CompositeOperator>(m_composite); }
     MaskMode maskMode() const { return static_cast<MaskMode>(m_maskMode); }
 
+    MaskType maskTypeForPainting(MaskType sourceType) const
+    {
+        if (maskMode() == MaskMode::MatchSource)
+            return sourceType;
+        return maskMode() == MaskMode::Luminance ? MaskType::Luminance : MaskType::Alpha;
+    }
+
     static constexpr FillAttachment attachment() { return FillAttachment::ScrollBackground; }
     static constexpr BlendMode blendMode() { return BlendMode::Normal; }
 

@@ -75,7 +75,7 @@ private:
 
     ASCIILiteral renderName() const override { return "RenderSVGResourceMasker"_s; }
 
-    bool drawContentIntoMaskImage(ImageBuffer&, const ColorSpace&, RenderObject*);
+    bool drawContentIntoMaskImage(ImageBuffer&, const ColorSpace&, const RenderElement&);
     void calculateMaskContentRepaintRect(RepaintRectCalculation);
 
     EnumeratedArray<RepaintRectCalculation, FloatRect, RepaintRectCalculation::Accurate> m_maskContentBoundaries;

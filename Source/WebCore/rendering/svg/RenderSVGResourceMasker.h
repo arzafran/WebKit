@@ -77,6 +77,7 @@ private:
     struct CachedMasks {
         FloatRect objectBoundingBox;
         FloatRect decoratedBounds;
+        MaskType maskType;
         Vector<CachedMask, 1> masks;
     };
     SingleThreadWeakHashMap<const RenderLayerModelObject, CachedMasks> m_masker;

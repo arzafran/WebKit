@@ -115,13 +115,14 @@ void RenderSVGResourceMasker::applyMask(PaintInfo& paintInfo, const RenderLayerM
     absoluteTransformWithoutTranslation.setE(0);
     absoluteTransformWithoutTranslation.setF(0);
 
+    auto maskType = targetRenderer.style().maskLayers().usedFirst().maskTypeForPainting(style().maskType());
     RefPtr<ImageBuffer> maskImage;
     if (auto it = m_masker.find(targetRenderer); it != m_masker.end()) {
         const auto& cachedMasks = it->value;
         auto matchesTransform = [&](const auto& mask) {
             return mask.absoluteTransformWithoutTranslation == absoluteTransformWithoutTranslation;
         };
-        if (cachedMasks.objectBoundingBox != objectBoundingBox || cachedMasks.decoratedBounds != decoratedBounds)
+        if (cachedMasks.objectBoundingBox != objectBoundingBox || cachedMasks.decoratedBounds != decoratedBounds || cachedMasks.maskType != maskType)
             m_masker.remove(it);
         else if (auto index = cachedMasks.masks.findIf(matchesTransform); index != notFound)
             maskImage = cachedMasks.masks[index].image.ptr();
@@ -144,10 +145,10 @@ void RenderSVGResourceMasker::applyMask(PaintInfo& paintInfo, const RenderLayerM
             UNUSED_PARAM(drawColorSpace);
 #endif
 
-            if (style().maskType() == MaskType::Luminance)
+            if (maskType == MaskType::Luminance)
                 maskImage->convertToLuminanceMask();
             auto& cachedMasks = m_masker.ensure(targetRenderer, [&] {
-                return CachedMasks { objectBoundingBox, decoratedBounds, { } };
+                return CachedMasks { objectBoundingBox, decoratedBounds, maskType, { } };
             }).iterator->value;
             if (cachedMasks.masks.size() == maximumCachedMasksPerClient)
                 cachedMasks.masks.removeAt(0);

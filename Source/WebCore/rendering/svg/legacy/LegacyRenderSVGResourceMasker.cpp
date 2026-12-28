@@ -94,7 +94,7 @@ auto LegacyRenderSVGResourceMasker::applyResource(RenderElement& renderer, const
         if (!maskImageBuffer)
             return { };
 
-        if (drawContentIntoMaskImage(*maskImageBuffer, drawColorSpace, &renderer))
+        if (drawContentIntoMaskImage(*maskImageBuffer, drawColorSpace, renderer))
             maskerData->setMaskImage(ImageBuffer::sinkIntoNativeImage(WTF::move(maskImageBuffer)));
     }
 
@@ -107,10 +107,10 @@ auto LegacyRenderSVGResourceMasker::applyResource(RenderElement& renderer, const
     return { ApplyResult::ResourceApplied };
 }
 
-bool LegacyRenderSVGResourceMasker::drawContentIntoMaskImage(ImageBuffer& maskImage, const ColorSpace& colorSpace, RenderObject* object)
+bool LegacyRenderSVGResourceMasker::drawContentIntoMaskImage(ImageBuffer& maskImage, const ColorSpace& colorSpace, const RenderElement& target)
 {
     auto& maskImageContext = maskImage.context();
-    auto objectBoundingBox = object->objectBoundingBox();
+    auto objectBoundingBox = target.objectBoundingBox();
 
     if (!drawContentIntoContext(maskImageContext, objectBoundingBox))
         return false;
@@ -121,8 +121,7 @@ bool LegacyRenderSVGResourceMasker::drawContentIntoMaskImage(ImageBuffer& maskIm
     UNUSED_PARAM(colorSpace);
 #endif
 
-    // Create the luminance mask.
-    if (style().maskType() == MaskType::Luminance)
+    if (target.style().maskLayers().usedFirst().maskTypeForPainting(style().maskType()) == MaskType::Luminance)
         maskImage.convertToLuminanceMask();
 
     return true;
