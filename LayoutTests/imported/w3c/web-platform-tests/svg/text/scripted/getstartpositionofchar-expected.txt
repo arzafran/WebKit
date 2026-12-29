@@ -7,6 +7,6 @@ ABC
 PASS vertical-rl
 PASS vertical-lr
 PASS sideways-rl
-FAIL sideways-lr assert_equals: expected 100 but got 120
+PASS sideways-lr
 PASS tspan
 
