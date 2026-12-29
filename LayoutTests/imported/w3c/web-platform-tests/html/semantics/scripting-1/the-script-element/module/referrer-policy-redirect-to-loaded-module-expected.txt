@@ -1,0 +1,3 @@
+
+PASS A module that redirects to the URL of an earlier module uses its own referrer policy
+

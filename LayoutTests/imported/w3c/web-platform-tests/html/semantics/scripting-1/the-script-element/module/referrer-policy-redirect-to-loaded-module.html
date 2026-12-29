@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<title>A module that redirects to the URL of an earlier module uses its own referrer policy</title>
+<link rel="help" href="https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script">
+<meta name="referrer" content="no-referrer">
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+<script>
+promise_test(async () => {
+  const moduleURL = new URL("resources/fetch-referrer.js", location.href);
+  const first = await import("./resources/export-fetch-referrer.js?pipe=header(Referrer-Policy,unsafe-url)");
+  assert_equals(await first.fetchReferrer("first"), moduleURL.href, "the first module inherits the policy of the module that imports it");
+
+  const redirectURL = "/common/redirect.py?location=" + encodeURIComponent(moduleURL.pathname);
+  const script = document.createElement("script");
+  script.type = "module";
+  script.referrerPolicy = "origin";
+  script.src = redirectURL;
+  await new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("the redirected module did not load"));
+    document.body.append(script);
+  });
+  const second = await import(redirectURL);
+  assert_not_equals(second.fetchReferrer, first.fetchReferrer, "the redirected module is a separate module");
+  assert_equals(await second.fetchReferrer("second"), location.origin + "/", "the redirected module uses the policy of its script element");
+}, "A module that redirects to the URL of an earlier module uses its own referrer policy");
+</script>
+</body>

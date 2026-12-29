@@ -650,10 +650,17 @@ void ScriptModuleLoader::notifyFinished(ModuleScriptLoader& moduleScriptLoader, 
         m_requestURLToResponseURLMap.add(sourceURL.string(), WTF::move(responseURL));
         // Other types cannot import, and a module of another type can have the same URL.
         if (type == ModuleType::JavaScript || type == ModuleType::WebAssembly) {
-            if (auto referrerPolicy = loader.descendantReferrerPolicy()) {
-                m_referrerPoliciesByRequestURL.set(sourceURL.string(), *referrerPolicy);
-                m_referrerPoliciesByResponseURL.set(cachedResource->response().url().string(), *referrerPolicy);
-            }
+            // The latest load decides, also when it has no policy of its own to pass on.
+            auto store = [referrerPolicy = loader.descendantReferrerPolicy()](auto& policies, const String& url) {
+                if (url.isNull())
+                    return;
+                if (referrerPolicy)
+                    policies.set(url, *referrerPolicy);
+                else
+                    policies.remove(url);
+            };
+            store(m_referrerPoliciesByRequestURL, sourceURL.string());
+            store(m_referrerPoliciesByResponseURL, cachedResource->response().url().string());
         }
         switch (type) {
         case ModuleType::JavaScript: {
