@@ -43,6 +43,8 @@ public:
     WEBCORE_EXPORT static Ref<SVGFilterRenderer> create(SVGUnitTypes::SVGUnitType primitiveUnits, SVGFilterExpression&&, FilterEffectVector&&, const FilterGeometry&, OptionSet<FilterRenderingMode>, OptionSet<FilterRenderingOption>, std::optional<RenderingResourceIdentifier>);
 
     static bool isIdentity(SVGFilterElement&);
+    // Whether the filter can paint where its source graphic is empty, further than its outsets reach.
+    static bool canPaintOutsideSource(SVGFilterElement&);
     static bool hasFEImageTaintingOrigin(SVGFilterElement&, SecurityOrigin&);
     static IntOutsets calculateOutsets(SVGFilterElement&, const FloatRect& targetBoundingBox);
 

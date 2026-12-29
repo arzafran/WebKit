@@ -30,7 +30,17 @@
 #include "GraphicsContext.h"
 #include "Logging.h"
 #include "SVGElementTypeHelpers.h"
+#include "SVGFEBlendElement.h"
+#include "SVGFEColorMatrixElement.h"
+#include "SVGFEComponentTransferElement.h"
+#include "SVGFECompositeElement.h"
+#include "SVGFEDropShadowElement.h"
+#include "SVGFEFuncAElement.h"
+#include "SVGFEGaussianBlurElement.h"
 #include "SVGFEImageElement.h"
+#include "SVGFEMergeElement.h"
+#include "SVGFEMorphologyElement.h"
+#include "SVGFEOffsetElement.h"
 #include "SVGFilterEffectGraph.h"
 #include "SVGFilterElement.h"
 #include "SVGFilterPrimitiveGraph.h"
@@ -211,6 +221,48 @@ bool SVGFilterRenderer::isIdentity(SVGFilterElement& filterElement)
     });
 
     return isIdentity;
+}
+
+static bool canPaintOnTransparentInput(const SVGFilterPrimitiveStandardAttributes& primitive)
+{
+    if (is<SVGFEBlendElement>(primitive) || is<SVGFEDropShadowElement>(primitive) || is<SVGFEMergeElement>(primitive)
+        || is<SVGFEMorphologyElement>(primitive) || is<SVGFEOffsetElement>(primitive))
+        return false;
+
+    // The other edge modes repeat the pixels at the edge of the filter region.
+    if (RefPtr blur = dynamicDowncast<SVGFEGaussianBlurElement>(primitive))
+        return blur->edgeMode() != EdgeModeType::None;
+
+    if (RefPtr composite = dynamicDowncast<SVGFECompositeElement>(primitive))
+        return composite->svgOperator() == CompositeOperationType::FECOMPOSITE_OPERATOR_ARITHMETIC && composite->k4() > 0;
+
+    // Only the alpha offset of a matrix can make a transparent pixel visible.
+    if (RefPtr colorMatrix = dynamicDowncast<SVGFEColorMatrixElement>(primitive)) {
+        static constexpr unsigned alphaOffsetIndex = 19;
+        if (colorMatrix->type() != ColorMatrixType::FECOLORMATRIX_TYPE_MATRIX)
+            return false;
+        Vector<float> values = protect(colorMatrix->values()).get();
+        return values.size() > alphaOffsetIndex && values[alphaOffsetIndex] > 0;
+    }
+
+    if (RefPtr componentTransfer = dynamicDowncast<SVGFEComponentTransferElement>(primitive))
+        return !!childrenOfType<SVGFEFuncAElement>(*componentTransfer).first();
+
+    return true;
+}
+
+bool SVGFilterRenderer::canPaintOutsideSource(SVGFilterElement& filterElement)
+{
+    auto graph = buildFilterPrimitiveGraph(filterElement);
+    if (!graph)
+        return true;
+
+    bool canPaintOutsideSource = false;
+    graph->visit([&](SVGFilterPrimitiveStandardAttributes& primitive, unsigned) {
+        canPaintOutsideSource |= canPaintOnTransparentInput(primitive);
+    });
+
+    return canPaintOutsideSource;
 }
 
 bool SVGFilterRenderer::hasFEImageTaintingOrigin(SVGFilterElement& filterElement, SecurityOrigin& origin)

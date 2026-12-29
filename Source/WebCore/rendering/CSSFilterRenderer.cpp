@@ -162,7 +162,7 @@ FloatRect CSSFilterRenderer::referenceFilterRegionForCSSBox(const RenderElement&
         auto* reference = get_if<Style::FilterReference>(&value);
         if (!reference)
             continue;
-        if (RefPtr filterElement = referenceFilterElement(*reference, renderer))
+        if (RefPtr filterElement = referenceFilterElement(*reference, renderer); filterElement && SVGFilterRenderer::canPaintOutsideSource(*filterElement))
             region.unite(resolveFilterRegion(contextElement.get(), *filterElement, referenceBox, referenceBox.location()));
     }
     return region;
