@@ -384,8 +384,9 @@ bool SVGRenderSupport::isOverflowHidden(const RenderElement& renderer)
     // LegacyRenderSVGRoot should never query for overflow state - it should always clip itself to the initial viewport size.
     ASSERT(!renderer.isDocumentElementRenderer());
 
+    // auto is the same as visible on markers. https://svgwg.org/svg2-draft/render.html#OverflowAndClipProperties
     auto overflow = renderer.style().overflowX();
-    return isNonVisibleOverflow(overflow) || overflow == Overflow::Auto;
+    return isNonVisibleOverflow(overflow) || (overflow == Overflow::Auto && !renderer.isRenderSVGResourceMarker() && !renderer.isLegacyRenderSVGResourceMarker());
 }
 
 void SVGRenderSupport::applyResourceEffectsToRect(const RenderElement& renderer, FloatRect& rect)
