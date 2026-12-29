@@ -1438,6 +1438,15 @@ RefPtr<CSSVariableData> SubstitutionResolver::substituteUsingCache(const CSSSubs
     return data;
 }
 
+CSSParserMode SubstitutionResolver::parserModeForSubstitutedValue(const CSSSubstitutionValue& value) const
+{
+    // The result of var() in an SVG presentation attribute is a CSS value, so its lengths need units like in a
+    // style sheet. Quirks mode documents and values with only env() keep the attribute syntax.
+    if (value.m_isSVGAttributeWithVarFunction && !m_styleBuilder.state().document().inQuirksMode())
+        return HTMLStandardMode;
+    return value.context().mode;
+}
+
 RefPtr<CSSValue> SubstitutionResolver::substituteAndParse(const CSSSubstitutionValue& substitutionValue, CSSPropertyID propertyID)
 {
     auto data = substituteUsingCache(substitutionValue);
@@ -1449,9 +1458,14 @@ RefPtr<CSSValue> SubstitutionResolver::substituteAndParse(const CSSSubstitutionV
     if (propertyID != CSSPropertyID::Custom && m_hasTaintedURL)
         return nullptr;
 
-    if (!arePointingToEqualData(substitutionValue.m_cache.dependencyData, data) || substitutionValue.m_cache.propertyID != propertyID) {
-        substitutionValue.m_cache.value = CSSPropertyParser::parseStylePropertyLonghand(propertyID, data->tokens(), substitutionValue.context());
+    // Presentation attribute values are shared between documents, which may differ in quirks mode.
+    auto parserMode = parserModeForSubstitutedValue(substitutionValue);
+    if (!arePointingToEqualData(substitutionValue.m_cache.dependencyData, data) || substitutionValue.m_cache.propertyID != propertyID || substitutionValue.m_cache.parserMode != parserMode) {
+        auto parserContext = substitutionValue.context();
+        parserContext.mode = parserMode;
+        substitutionValue.m_cache.value = CSSPropertyParser::parseStylePropertyLonghand(propertyID, data->tokens(), parserContext);
         substitutionValue.m_cache.propertyID = propertyID;
+        substitutionValue.m_cache.parserMode = parserMode;
     }
     substitutionValue.m_cache.dependencyData = WTF::move(data);
 

@@ -68,6 +68,7 @@ private:
     RefPtr<CSSVariableData> substituteUsingCache(const CSSSubstitutionValue&);
     RefPtr<CSSVariableData> tryCachedVarSubstitution(const CSSSubstitutionValue&);
     bool canReuseVarSubstitution(const AtomString&, const CustomProperty*);
+    CSSParserMode parserModeForSubstitutedValue(const CSSSubstitutionValue&) const;
 
     std::optional<Vector<CSSParserToken>> substituteTokenRange(CSSParserTokenRange, const CSSParserContext&);
 

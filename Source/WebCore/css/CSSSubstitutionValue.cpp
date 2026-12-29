@@ -49,11 +49,19 @@ static bool containsInheritFunctionToken(const CSSVariableData& data)
     return false;
 }
 
+static bool isSVGAttributeWithVarFunctionToken(const CSSVariableData& data)
+{
+    return data.context().mode == SVGAttributeMode && std::ranges::any_of(data.tokens(), [](auto& token) {
+        return token.functionId() == CSSValueID::Var;
+    });
+}
+
 CSSSubstitutionValue::CSSSubstitutionValue(Ref<CSSVariableData>&& data, const CSSNamespacePrefixMap& namespacePrefixMap)
     : CSSValue(ClassType::Substitution)
     , m_data(WTF::move(data))
     , m_namespacePrefixMap(namespacePrefixMap)
     , m_containsInheritFunction(containsInheritFunctionToken(m_data))
+    , m_isSVGAttributeWithVarFunction(isSVGAttributeWithVarFunctionToken(m_data))
 {
     cacheSimpleReference();
 }
@@ -62,12 +70,6 @@ CSSSubstitutionValue::~CSSSubstitutionValue() = default;
 
 Ref<CSSSubstitutionValue> CSSSubstitutionValue::create(const CSSParserTokenRange& range, const CSSNamespacePrefixMap& namespacePrefixMap, const CSSParserContext& context)
 {
-    // After substitution, parse the CSS property value without SVG's unitless attribute syntax.
-    if (context.mode == SVGAttributeMode) {
-        auto propertyContext = context;
-        propertyContext.mode = HTMLStandardMode;
-        return adoptRef(*new CSSSubstitutionValue(CSSVariableData::create(range, propertyContext), namespacePrefixMap));
-    }
     return adoptRef(*new CSSSubstitutionValue(CSSVariableData::create(range, context), namespacePrefixMap));
 }
 

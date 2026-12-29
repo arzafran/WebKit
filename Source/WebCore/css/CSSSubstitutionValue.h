@@ -87,6 +87,7 @@ private:
     std::optional<SimpleReference> m_simpleReference;
 
     bool m_containsInheritFunction { false };
+    bool m_isSVGAttributeWithVarFunction { false };
 
     struct Cache {
         // For var() case: cache key is the substituted data pointer.
@@ -95,6 +96,7 @@ private:
         std::optional<bool> isBaseAppearance;
         RefPtr<CSSValue> value;
         CSSPropertyID propertyID { CSSPropertyID::Invalid };
+        CSSParserMode parserMode { HTMLStandardMode };
 
         // The result of the last substitution, if it substituted only var() functions. It is reused while
         // the custom properties they substituted have the same values.
