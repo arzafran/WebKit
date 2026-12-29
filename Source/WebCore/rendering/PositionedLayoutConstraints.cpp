@@ -581,11 +581,13 @@ LayoutUnit PositionedLayoutConstraints::resolveAlignmentShift(LayoutUnit unusedS
         auto spaceBefore = std::max(0_lu, m_insetModifiedContainingRange.min() - containingRange.min());
 
         auto [allowsInfiniteOverflowBefore, allowsInfiniteOverflowAfter] = containerAllowsInfiniteOverflow();
+        // Safe alignment in a grid's static-position rectangle keeps the start edge there, even when the end overflows.
+        bool avoidsOverflowOnEndSide = !shouldAlignStaticPositionInGrid() || m_alignment.overflow() != OverflowAlignment::Safe;
 
         if (startIsBefore) {
             // Avoid overflow on the end side
             spaceAfter += (unusedSpace - shift);
-            if (spaceAfter < 0 && !allowsInfiniteOverflowAfter)
+            if (avoidsOverflowOnEndSide && spaceAfter < 0 && !allowsInfiniteOverflowAfter)
                 shift += spaceAfter;
             // Disallow overflow on the start side.
             spaceBefore += shift;
@@ -594,7 +596,7 @@ LayoutUnit PositionedLayoutConstraints::resolveAlignmentShift(LayoutUnit unusedS
         } else {
             // Avoid overflow on the end side
             spaceBefore += shift;
-            if (spaceBefore < 0 && !allowsInfiniteOverflowBefore)
+            if (avoidsOverflowOnEndSide && spaceBefore < 0 && !allowsInfiniteOverflowBefore)
                 shift -= spaceBefore;
             // Disallow overflow on the start side.
             spaceAfter += (unusedSpace - shift);
