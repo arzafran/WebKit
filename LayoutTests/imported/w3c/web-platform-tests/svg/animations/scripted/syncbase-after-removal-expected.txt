@@ -1,5 +1,3 @@
 
-Harness Error (TIMEOUT), message = null
-
-TIMEOUT Sync base 'begin' after removal from the document Test timed out
+PASS Sync base 'begin' after removal from the document
 

@@ -1,5 +1,3 @@
 
-Harness Error (TIMEOUT), message = null
-
-TIMEOUT Cyclic syncbase dependency with syncbase trigger Test timed out
+PASS Cyclic syncbase dependency with syncbase trigger
 

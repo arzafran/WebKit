@@ -1,5 +1,3 @@
 
-Harness Error (TIMEOUT), message = null
-
-TIMEOUT Non-SVGElements are allowed as event-bases Test timed out
+PASS Non-SVGElements are allowed as event-bases
 

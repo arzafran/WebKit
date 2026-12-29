@@ -1,5 +1,3 @@
 
-Harness Error (TIMEOUT), message = null
-
-TIMEOUT beginEvent dispatching Test timed out
+PASS beginEvent dispatching
 
