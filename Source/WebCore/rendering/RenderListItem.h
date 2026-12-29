@@ -64,7 +64,7 @@ public:
 
     static void updateItemValuesForOrderedList(HTMLOListElement&);
     static unsigned itemCountForOrderedList(const HTMLOListElement&);
-    static int counterResetForOrderedList(const HTMLOListElement&);
+    static int64_t counterResetForOrderedList(const HTMLOListElement&);
 
     UniqueRef<Style::ComputedStyle> computeMarkerStyle() const;
 

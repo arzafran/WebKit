@@ -158,7 +158,7 @@ static void applyImplicitListItemDirectives(RenderElement& renderer, CounterDire
     if (directives.resetValue || !element)
         return;
     if (RefPtr list = dynamicDowncast<HTMLOListElement>(*element))
-        directives.resetValue = RenderListItem::counterResetForOrderedList(*list);
+        directives.resetValue = clampTo<int>(RenderListItem::counterResetForOrderedList(*list));
     else if (isHTMLListElement(*element))
         directives.resetValue = 0;
 }

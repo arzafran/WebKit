@@ -64,7 +64,7 @@
 #include "TextUtil.h"
 #include "UnicodeBidi.h"
 #include <wtf/CheckedArithmetic.h>
-#include <wtf/SaturatingArithmetic.h>
+#include <wtf/MathExtras.h>
 #include <wtf/ScopedLambda.h>
 #include <wtf/StackStats.h>
 #include <wtf/StdLibExtras.h>
@@ -369,10 +369,10 @@ unsigned RenderListItem::itemCountForOrderedList(const HTMLOListElement& list)
     return itemCount;
 }
 
-int RenderListItem::counterResetForOrderedList(const HTMLOListElement& list)
+int64_t RenderListItem::counterResetForOrderedList(const HTMLOListElement& list)
 {
     if (!list.isReversed() || list.hasExplicitStart())
-        return saturatingDifference(list.start(), list.isReversed() ? -1 : 1);
+        return int64_t { list.start() } + (list.isReversed() ? 1 : -1);
 
     // https://drafts.csswg.org/css-lists-3/#instantiating-counters
     int64_t initialValue = 0;
@@ -390,7 +390,7 @@ int RenderListItem::counterResetForOrderedList(const HTMLOListElement& list)
         }
         initialValue -= increment;
     }
-    return clampTo<int>(initialValue - lastIncrement);
+    return initialValue - lastIncrement;
 }
 
 static bool usesReversedCounter(const HTMLOListElement& list)
@@ -407,10 +407,13 @@ void RenderListItem::updateValueNow() const
     RefPtr orderedList = dynamicDowncast<HTMLOListElement>(list);
     int defaultIncrement = orderedList && usesReversedCounter(*orderedList) ? -1 : 1;
 
-    auto valueAfter = [](int value, const CounterDirectives& directives, int implicitIncrement) {
+    auto valueAfter = [](int64_t value, const CounterDirectives& directives, int implicitIncrement) {
         if (directives.setValue)
             return *directives.setValue;
-        return WTF::sumIfNoOverflowOrFirstValue(directives.resetValue.value_or(value), directives.incrementValue.value_or(implicitIncrement));
+        if (directives.resetValue)
+            value = *directives.resetValue;
+        auto sum = value + directives.incrementValue.value_or(implicitIncrement);
+        return clampTo<int>(isInBounds<int>(sum) ? sum : value);
     };
 
     if (!list) {
@@ -425,14 +428,16 @@ void RenderListItem::updateValueNow() const
         if (previous->m_value && !previous->style().usedCounterDirectives().map.get("list-item"_s).resetValue)
             break;
     }
-    int value = 0;
+    // The reset value is one step before the first item, which can be just outside the range of an int.
+    int64_t value = 0;
     if (previous)
         value = *previous->m_value;
     else if (CheckedPtr renderer = list->renderer()) {
         auto directives = renderer->style().usedCounterDirectives().map.get("list-item"_s);
-        if (orderedList && !directives.resetValue)
-            directives.resetValue = counterResetForOrderedList(*orderedList);
-        value = valueAfter(0, directives, 0);
+        if (orderedList && !directives.resetValue && !directives.setValue)
+            value = counterResetForOrderedList(*orderedList) + directives.incrementValue.value_or(0);
+        else
+            value = valueAfter(0, directives, 0);
     }
 
     RefPtr start = previous ? previous->element() : list.get();
