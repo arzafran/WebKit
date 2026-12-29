@@ -27,6 +27,8 @@
 #include "config.h"
 #include "CSSFilterRenderer.h"
 
+#include "FilterImage.h"
+#include "FilterResults.h"
 #include "Logging.h"
 #include "ReferencedSVGResources.h"
 #include "RenderElement.h"
@@ -346,6 +348,13 @@ RefPtr<FilterImage> CSSFilterRenderer::apply(FilterImage* sourceImage, FilterRes
     RefPtr<FilterImage> result = sourceImage;
 
     for (Ref function : m_functions) {
+        // A referenced <filter> clips to its own region, but that region does not apply to the functions after it.
+        if (is<FilterEffect>(function) && !areEssentiallyEqual(result->primitiveSubregion(), filterRegion())) {
+            result = FilterImage::create(filterRegion(), *result, results.allocator());
+            if (!result)
+                return nullptr;
+        }
+
         result = function->apply(*this, *result, results);
         if (!result)
             return nullptr;
@@ -364,6 +373,9 @@ FilterStyleVector CSSFilterRenderer::createFilterStyles(GraphicsContext& context
     for (Ref function : m_functions) {
         if (function->filterType() == FilterEffect::Type::SourceGraphic)
             continue;
+
+        if (is<FilterEffect>(function))
+            lastStyle.primitiveSubregion = filterRegion();
 
         auto result = function->createFilterStyles(context, *this, lastStyle);
         if (result.isEmpty())
