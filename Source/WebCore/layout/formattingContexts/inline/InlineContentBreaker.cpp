@@ -150,13 +150,23 @@ static inline bool canBreakWithinWord(StringView text, unsigned position, LineBr
 
 static inline InlineContentBreaker::PartialRun firstCharacterBreakRespectingLineStartProhibitions(const InlineTextItem& inlineTextItem, const InlineContentBreaker::ContinuousContent::Run& textRun, InlineLayoutUnit contentLogicalRight)
 {
+    auto text = inlineTextItem.inlineTextBox().content();
+    auto lineBreak = textRun.style->lineBreak();
+    auto canBreakAt = [&](unsigned position) {
+        if (lineBreak == LineBreak::Anywhere)
+            return true;
+        if (textRun.style->wordBreak() == WordBreak::BreakAll)
+            return canBreakWithinWord(text, position, lineBreak);
+        // overflow-wrap may break anywhere, but punctuation that can't start a line stays with the first character.
+        if (text.is8Bit())
+            return true;
+        auto character = text.codePointAt(position);
+        return canBreakBefore(character, lineBreak) || (character != noBreakSpace && u_charType(character) == U_SPACE_SEPARATOR);
+    };
     auto end = inlineTextItem.start() + TextUtil::firstUserPerceivedCharacterLength(inlineTextItem);
-    if (textRun.style->wordBreak() == WordBreak::BreakAll && textRun.style->lineBreak() != LineBreak::Anywhere) {
-        auto text = inlineTextItem.inlineTextBox().content();
-        while (end < inlineTextItem.end() && !canBreakWithinWord(text, end, textRun.style->lineBreak())) {
-            auto remaining = inlineTextItem.end() - end;
-            end += std::min(remaining, TextUtil::firstUserPerceivedCharacterLength(inlineTextItem.inlineTextBox(), end, remaining));
-        }
+    while (end < inlineTextItem.end() && !canBreakAt(end)) {
+        auto remaining = inlineTextItem.end() - end;
+        end += std::min(remaining, TextUtil::firstUserPerceivedCharacterLength(inlineTextItem.inlineTextBox(), end, remaining));
     }
     auto& fontCascade = textRun.style->fontCascade();
     return { end - inlineTextItem.start(), TextUtil::width(inlineTextItem, fontCascade, inlineTextItem.start(), end, contentLogicalRight) };
