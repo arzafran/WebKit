@@ -2273,7 +2273,10 @@ std::pair<LayoutUnit, LayoutUnit> RenderGrid::alignmentStartAndOffsetForGridItem
         start += alignmentContainer.start;
         end = start + alignmentContainer.size;
     }
-    auto overflow = selfAlignmentForGridItem(gridItem, Style::logicalAxis(direction), protect(style())).overflow();
+    auto alignment = selfAlignmentForGridItem(gridItem, Style::logicalAxis(direction), protect(style()));
+    // https://drafts.csswg.org/css-align-3/#baseline-values
+    // The fallback alignment of a baseline alignment is safe.
+    auto overflow = isBaselinePosition(alignment.position()) ? OverflowAlignment::Safe : alignment.overflow();
     return { start, computeOverflowAlignmentOffset(overflow, end - start, gridItemSize) };
 }
 
