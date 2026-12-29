@@ -150,6 +150,7 @@
 #include "RenderTreeAsText.h"
 #include "RenderTreeMutationDisallowedScope.h"
 #include "RenderView.h"
+#include "RenderViewTransitionCapture.h"
 #include "SVGClipPathElement.h"
 #include "SVGFilterElement.h"
 #include "SVGNames.h"
@@ -6474,7 +6475,14 @@ LayoutRect RenderLayer::calculateLayerBounds(const RenderLayer* ancestorLayer, c
             computeLayersUnion(*childLayer);
     }
 
-    if (flags.contains(IncludeFilterOutsets) || (flags.contains(IncludePaintedFilterOutsets) && shouldPaintWithFilters(flags & IncludeCompositedDescendants ? PaintBehavior::FlattenCompositingLayers : OptionSet<PaintBehavior>()))) {
+    // The live content of a ::view-transition-new() is composited, so a painted filter has nothing to draw there.
+    // Growing the bounds would only move that content.
+    auto showsCompositedCapture = [&] {
+        CheckedPtr capture = dynamicDowncast<RenderViewTransitionCapture>(renderer());
+        return capture && renderer().style().pseudoElementType() == PseudoElementType::ViewTransitionNew && capture->canUseExistingLayers();
+    };
+
+    if (flags.contains(IncludeFilterOutsets) || (flags.contains(IncludePaintedFilterOutsets) && !showsCompositedCapture() && shouldPaintWithFilters(flags & IncludeCompositedDescendants ? PaintBehavior::FlattenCompositingLayers : OptionSet<PaintBehavior>()))) {
         auto outsets = filterOutsets();
         if (flags.contains(IncludeFilterOutsets) && m_backing)
             outsets = max(outsets, m_backing->filterAnimationOutsets());
@@ -6482,7 +6490,7 @@ LayoutRect RenderLayer::calculateLayerBounds(const RenderLayer* ancestorLayer, c
     }
 
     // A reference filter can generate pixels throughout its region even with an empty SourceGraphic.
-    if (renderer().hasFilter() && !renderer().isSVGLayerAwareDescendantRenderer() && renderer().style().filter().hasReferenceFilter()) {
+    if (renderer().hasFilter() && !renderer().isSVGLayerAwareDescendantRenderer() && renderer().style().filter().hasReferenceFilter() && !showsCompositedCapture()) {
         if (CheckedPtr box = dynamicDowncast<RenderBoxModelObject>(renderer()))
             unionBounds.checkedUnite(enclosingLayoutRect(CSSFilterRenderer::referenceFilterRegionForCSSBox(*box, filterReferenceBox(*box))));
     }
