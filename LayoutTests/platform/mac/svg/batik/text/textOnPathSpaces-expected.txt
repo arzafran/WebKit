@@ -56,7 +56,7 @@ layer at (0,0) size 450x500
                 chunk 1 text run 1 at (17.76,27.25) startOffset 0 endOffset 1 width 7.78: "s"
                 chunk 1 text run 2 at (31.41,15.05) startOffset 1 endOffset 2 width 8.88: "a"
                 chunk 1 text run 3 at (52.02,9.68) startOffset 2 endOffset 3 width 15.56: "m"
-                chunk 1 text run 4 at (69.41,24.13) startOffset 3 endOffset 4 width 10.00: "p"
+                chunk 1 text run 4 at (69.40,24.13) startOffset 3 endOffset 4 width 10.00: "p"
                 chunk 1 text run 5 at (83.84,34.38) startOffset 4 endOffset 5 width 5.56: "l"
                 chunk 1 text run 6 at (100.32,33.74) startOffset 5 endOffset 6 width 8.88: "e"
           RenderSVGInlineText {#text} at (0,0) size 0x0
@@ -70,7 +70,7 @@ layer at (0,0) size 450x500
           RenderSVGTextPath {textPath} at (0,0) size 132x49
             RenderSVGInlineText {#text} at (0,0) size 132x49
               chunk 1 text run 1 at (17.76,27.25) startOffset 0 endOffset 1 width 7.78: "s"
-              chunk 1 text run 2 at (37.04,11.49) startOffset 1 endOffset 2 width 8.88: "a"
+              chunk 1 text run 2 at (37.04,11.48) startOffset 1 endOffset 2 width 8.88: "a"
               chunk 1 text run 3 at (62.60,17.59) startOffset 2 endOffset 3 width 15.56: "m"
               chunk 1 text run 4 at (85.92,35.19) startOffset 3 endOffset 4 width 10.00: "p"
               chunk 1 text run 5 at (107.51,27.62) startOffset 4 endOffset 5 width 5.56: "l"
@@ -141,7 +141,7 @@ layer at (0,0) size 450x500
             RenderSVGInlineText {#text} at (0,0) size 63x43
               chunk 1 text run 1 at (17.43,27.57) startOffset 0 endOffset 1 width 7.78: "s"
               chunk 1 text run 2 at (22.70,22.45) startOffset 1 endOffset 2 width 8.88: "a"
-              chunk 1 text run 3 at (30.88,15.44) startOffset 2 endOffset 3 width 15.56: "m"
+              chunk 1 text run 3 at (30.88,15.43) startOffset 2 endOffset 3 width 15.56: "m"
               chunk 1 text run 4 at (40.66,9.90) startOffset 3 endOffset 4 width 10.00: "p"
               chunk 1 text run 5 at (47.40,8.80) startOffset 4 endOffset 5 width 5.56: "l"
               chunk 1 text run 6 at (53.54,10.31) startOffset 5 endOffset 6 width 8.88: "e"
@@ -185,7 +185,7 @@ layer at (0,0) size 450x500
             RenderSVGInlineText {#text} at (0,0) size 48x44
               chunk 1 text run 1 at (17.76,27.25) startOffset 0 endOffset 1 width 7.78: "s"
               chunk 1 text run 2 at (21.57,23.53) startOffset 1 endOffset 2 width 8.88: "a"
-              chunk 1 text run 3 at (28.43,17.37) startOffset 2 endOffset 3 width 15.56: "m"
+              chunk 1 text run 3 at (28.42,17.37) startOffset 2 endOffset 3 width 15.56: "m"
               chunk 1 text run 4 at (36.44,11.80) startOffset 3 endOffset 4 width 10.00: "p"
               chunk 1 text run 5 at (40.80,9.85) startOffset 4 endOffset 5 width 5.56: "l"
               chunk 1 text run 6 at (44.90,8.90) startOffset 5 endOffset 6 width 8.88: "e"
@@ -229,7 +229,7 @@ layer at (0,0) size 450x500
               chunk 1 text run 2 at (25.89,19.54) startOffset 1 endOffset 2 width 8.88: "a"
               chunk 1 text run 3 at (38.21,10.91) startOffset 2 endOffset 3 width 15.56: "m"
               chunk 1 text run 4 at (53.45,10.27) startOffset 3 endOffset 4 width 10.00: "p"
-              chunk 1 text run 5 at (61.06,16.05) startOffset 4 endOffset 5 width 5.56: "l"
+              chunk 1 text run 5 at (61.05,16.05) startOffset 4 endOffset 5 width 5.56: "l"
               chunk 1 text run 6 at (67.43,22.29) startOffset 5 endOffset 6 width 8.88: "e"
               chunk 1 text run 1 at (73.85,27.97) startOffset 0 endOffset 1 width 5.00: " "
               chunk 1 text run 2 at (75.19,29.04) startOffset 1 endOffset 2 width 7.78: "s"

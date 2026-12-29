@@ -52,7 +52,7 @@ layer at (0,0) size 450x500
       RenderSVGText {text} at (360,309) size 115x18 contains 1 chunk(s)
         RenderSVGInlineText {#text} at (0,0) size 115x18
           chunk 1 text run 1 at (360.00,323.00) startOffset 0 endOffset 18 width 114.64: "none, inline, none"
-      RenderSVGContainer {g} at (25,81) size 347x224 [transform={m=((1.25,0.00)(0.00,1.25)) t=(0.00,12.50)}]
+      RenderSVGContainer {g} at (25,82) size 347x223 [transform={m=((1.25,0.00)(0.00,1.25)) t=(0.00,12.50)}]
         RenderSVGText {text} at (20,55) size 278x19 contains 1 chunk(s)
           RenderSVGInlineText {#text} at (0,0) size 33x19
             chunk 1 text run 1 at (20.00,70.00) startOffset 0 endOffset 5 width 32.20: "Text "

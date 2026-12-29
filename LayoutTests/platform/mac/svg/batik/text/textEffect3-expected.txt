@@ -82,7 +82,7 @@ layer at (0,0) size 450x500
             chunk 1 (middle anchor) text run 1 at (360.69,240.00) startOffset 0 endOffset 1 width 35.52: "K"
         RenderSVGInlineText {#text} at (0,0) size 0x0
       RenderSVGText {text} at (53,291) size 148x81 contains 1 chunk(s)
-        [filter="dropShadow"] RenderSVGResourceFilter {filter} at (38.99,283.76) size 176.40x95.51
+        [filter="dropShadow"] RenderSVGResourceFilter {filter} at (38.99,283.76) size 176.39x95.50
         RenderSVGInlineText {#text} at (0,20) size 36x60
           [filter="dropShadow"] RenderSVGResourceFilter {filter} at (50.13,305.76) size 42.69x71.50
           chunk 1 (middle anchor) text run 1 at (53.69,360.00) startOffset 0 endOffset 1 width 35.57: "B"
@@ -101,7 +101,7 @@ layer at (0,0) size 450x500
         RenderSVGInlineText {#text} at (0,0) size 0x0
           [filter="dropShadow"] RenderSVGResourceFilter {filter} at (0,0) size 0x0
       RenderSVGText {text} at (263,291) size 148x81 contains 1 chunk(s)
-        [filter="dropShadow"] RenderSVGResourceFilter {filter} at (249.10,283.76) size 176.16x95.46
+        [filter="dropShadow"] RenderSVGResourceFilter {filter} at (249.12,283.78) size 176.14x95.42
         RenderSVGInlineText {#text} at (0,20) size 36x60
           [filter="dropShadow"] RenderSVGResourceFilter {filter} at (260.24,305.78) size 42.62x71.42
           chunk 1 (middle anchor) text run 1 at (263.79,360.00) startOffset 0 endOffset 1 width 35.52: "B"

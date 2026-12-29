@@ -64,7 +64,7 @@ layer at (0,0) size 800x600
             chunk 1 text run 2 at (40.00,0.00) startOffset 1 endOffset 2 width 15.00: "2"
             chunk 1 text run 3 at (60.00,0.00) startOffset 2 endOffset 3 width 15.00: "3"
             chunk 1 text run 4 at (80.00,0.00) startOffset 3 endOffset 4 width 15.00: "4"
-      RenderSVGContainer {g} at (85,233) size 282x43 [transform={m=((1.00,0.00)(0.00,1.00)) t=(130.00,160.00)}]
+      RenderSVGContainer {g} at (85,233) size 282x42 [transform={m=((1.00,0.00)(0.00,1.00)) t=(130.00,160.00)}]
         RenderSVGText {text} at (-79,-15) size 49x19 contains 1 chunk(s)
           RenderSVGInlineText {#text} at (0,0) size 49x19
             chunk 1 (end anchor) text run 1 at (-78.41,0.00) startOffset 0 endOffset 7 width 48.41: "x fewer"
@@ -136,7 +136,7 @@ layer at (0,0) size 800x600
             chunk 1 text run 1 at (0.00,-10.00) startOffset 0 endOffset 1 width 15.00: "1"
             chunk 1 text run 2 at (15.00,-5.00) startOffset 1 endOffset 2 width 15.00: "2"
             chunk 1 text run 3 at (30.00,5.00) startOffset 2 endOffset 4 width 30.00: "34"
-      RenderSVGContainer {g} at (399,83) size 358x343 [transform={m=((1.00,0.00)(0.00,1.00)) t=(220.00,0.00)}]
+      RenderSVGContainer {g} at (399,83) size 358x342 [transform={m=((1.00,0.00)(0.00,1.00)) t=(220.00,0.00)}]
         RenderSVGContainer {g} at (465,83) size 277x76 [transform={m=((1.00,0.00)(0.00,1.00)) t=(130.00,80.00)}]
           RenderSVGText {text} at (-71,-15) size 41x19 contains 1 chunk(s)
             RenderSVGInlineText {#text} at (0,0) size 41x19
@@ -198,7 +198,7 @@ layer at (0,0) size 800x600
               chunk 1 text run 1 at (20.00,-10.00) startOffset 0 endOffset 1 width 15.00: "1"
               chunk 1 text run 2 at (40.00,-5.00) startOffset 1 endOffset 2 width 15.00: "2"
               chunk 1 text run 3 at (60.00,5.00) startOffset 2 endOffset 4 width 30.00: "34"
-        RenderSVGContainer {g} at (399,283) size 343x68 [transform={m=((1.00,0.00)(0.00,1.00)) t=(130.00,200.00)}]
+        RenderSVGContainer {g} at (399,283) size 343x67 [transform={m=((1.00,0.00)(0.00,1.00)) t=(130.00,200.00)}]
           RenderSVGText {text} at (-111,-15) size 81x19 contains 1 chunk(s)
             RenderSVGInlineText {#text} at (0,0) size 81x19
               chunk 1 (end anchor) text run 1 at (-110.41,0.00) startOffset 0 endOffset 13 width 80.41: "x all y fewer"
@@ -218,7 +218,7 @@ layer at (0,0) size 800x600
               chunk 1 text run 2 at (40.00,-5.00) startOffset 1 endOffset 2 width 15.00: "2"
               chunk 1 text run 3 at (60.00,5.00) startOffset 2 endOffset 3 width 15.00: "3"
               chunk 1 text run 4 at (80.00,5.00) startOffset 3 endOffset 4 width 15.00: "4"
-        RenderSVGContainer {g} at (399,349) size 335x77 [transform={m=((1.00,0.00)(0.00,1.00)) t=(130.00,240.00)}]
+        RenderSVGContainer {g} at (399,349) size 335x76 [transform={m=((1.00,0.00)(0.00,1.00)) t=(130.00,240.00)}]
           RenderSVGText {text} at (-111,-15) size 81x19 contains 1 chunk(s)
             RenderSVGInlineText {#text} at (0,0) size 81x19
               chunk 1 (end anchor) text run 1 at (-110.41,0.00) startOffset 0 endOffset 13 width 80.41: "x fewer y all"

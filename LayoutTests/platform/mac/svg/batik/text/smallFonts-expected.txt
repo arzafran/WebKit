@@ -11,7 +11,7 @@ layer at (0,0) size 450x500
       RenderSVGText {text} at (1,0) size 7x2 contains 1 chunk(s)
         RenderSVGInlineText {#text} at (0,0) size 6x1
           chunk 1 (middle anchor) text run 1 at (1.98,1.00) startOffset 0 endOffset 41 width 5.04: "Small font size test (viewBox=\"0 0 9 10\")"
-      RenderSVGContainer {g} at (0,71) size 385x393
+      RenderSVGContainer {g} at (0,72) size 385x392
         RenderSVGText {text} at (0,1) size 8x2 contains 1 chunk(s)
           RenderSVGInlineText {#text} at (0,0) size 3x1
             chunk 1 text run 1 at (0.90,2.00) startOffset 0 endOffset 16 width 2.02: "Text can change "
