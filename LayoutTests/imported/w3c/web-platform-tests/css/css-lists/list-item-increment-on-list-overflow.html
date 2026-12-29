@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>CSS Lists Test: an increment on an ordered list that leaves the range of an integer is ignored</title>
+<link rel="help" href="https://drafts.csswg.org/css-lists-3/#auto-numbering">
+<link rel="help" href="https://drafts.csswg.org/css-lists-3/#propdef-counter-increment">
+<link rel="match" href="list-item-increment-on-list-overflow-ref.html">
+<meta name="assert" content="An ordered list whose own counter-increment would take the list-item counter out of the supported range numbers its items as if the increment was not there. An increment that stays in the range is applied.">
+<style>
+ol { padding-left: 300px; }
+</style>
+<ol start="2147483640" style="counter-increment: list-item 10"><li>one<li>two</ol>
+<ol start="-2147483640" style="counter-increment: list-item -10"><li>one<li>two</ol>
+<ol start="2147483640" style="counter-increment: list-item 5"><li>one<li>two</ol>
