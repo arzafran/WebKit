@@ -93,7 +93,10 @@ private:
     static float bisectingAngle(double inAngle, double outAngle)
     {
         // At a reversal, take the clockwise bisector starting from the outgoing direction.
-        if (inAngle - outAngle > 180 || inAngle - outAngle <= -180)
+        // The angles come from single precision slopes, so a reversal can be slightly off 180 degrees.
+        constexpr double reversalTolerance = 0.001;
+        double turn = inAngle - outAngle;
+        if (turn > 180 + reversalTolerance || turn <= -180 + reversalTolerance)
             inAngle += 360;
         return narrowPrecisionToFloat(std::midpoint(inAngle, outAngle));
     }
