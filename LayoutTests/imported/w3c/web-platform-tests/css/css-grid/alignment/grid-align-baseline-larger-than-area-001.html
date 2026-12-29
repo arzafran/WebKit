@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>CSS Grid Layout Test: Baseline alignment of grid items that are larger than their grid area</title>
+<link rel="help" href="https://drafts.csswg.org/css-align-3/#baseline-align-self">
+<link rel="help" href="https://drafts.csswg.org/css-align-3/#fallback-alignment">
+<meta name="assert" content="Grid items that share a baseline stay aligned to each other when they are larger than their grid area. A grid item that shares its baseline with no other item uses a safe fallback alignment, so it does not overflow the start edge of its grid area.">
+<style>
+.grid {
+  display: inline-grid;
+  position: relative;
+  margin: 100px;
+  font-size: 0;
+  line-height: 0;
+  background: silver;
+}
+.rows {
+  grid-template: 50px / 40px 40px;
+}
+.columns {
+  grid-template: 40px 40px / 50px;
+}
+.columns > div {
+  writing-mode: vertical-rl;
+}
+.grid > div {
+  background: lightblue;
+}
+.grid span {
+  display: inline-block;
+  inline-size: 20px;
+  block-size: 60px;
+  background: blue;
+}
+.before {
+  padding-block-start: 30px;
+}
+.after {
+  padding-block-end: 40px;
+}
+</style>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<body>
+
+<div class="grid rows" id="rows-first" style="align-items: first baseline;">
+  <div class="before"><span></span></div>
+  <div class="after"><span></span></div>
+</div>
+
+<div class="grid rows" id="rows-last" style="align-items: last baseline;">
+  <div class="before"><span></span></div>
+  <div class="after"><span></span></div>
+</div>
+
+<div class="grid columns" id="columns-first" style="justify-items: first baseline;">
+  <div class="before"><span></span></div>
+  <div class="after"><span></span></div>
+</div>
+
+<div class="grid columns" id="columns-last" style="justify-items: last baseline;">
+  <div class="before"><span></span></div>
+  <div class="after"><span></span></div>
+</div>
+
+<div class="grid rows" id="rows-alone" style="align-items: last baseline;">
+  <div class="after"><span></span></div>
+</div>
+
+<div class="grid columns" id="columns-alone" style="justify-items: last baseline;">
+  <div class="after" style="writing-mode: vertical-lr;"><span></span></div>
+</div>
+
+<script>
+function rects(id, selector) {
+  return [...document.querySelectorAll(`#${id} ${selector}`)].map(element => element.getBoundingClientRect());
+}
+
+for (const id of ["rows-first", "rows-last"]) {
+  test(() => {
+    const [a, b] = rects(id, "span");
+    assert_equals(a.height, 60, "height of the first box");
+    assert_equals(a.bottom, b.bottom, "baselines");
+  }, `${id}: items that share a baseline are aligned to each other`);
+}
+
+for (const id of ["columns-first", "columns-last"]) {
+  test(() => {
+    const [a, b] = rects(id, "span");
+    assert_equals(a.width, 60, "width of the first box");
+    assert_equals(a.left, b.left, "baselines");
+  }, `${id}: items that share a baseline are aligned to each other`);
+}
+
+test(() => {
+  const grid = document.getElementById("rows-alone").getBoundingClientRect();
+  const [item] = rects("rows-alone", "> div");
+  assert_equals(item.height, 100, "height of the item");
+  assert_equals(item.top, grid.top, "top edge");
+}, "rows-alone: an item that is alone does not overflow the start edge");
+
+test(() => {
+  const grid = document.getElementById("columns-alone").getBoundingClientRect();
+  const [item] = rects("columns-alone", "> div");
+  assert_equals(item.width, 100, "width of the item");
+  assert_equals(item.left, grid.left, "left edge");
+}, "columns-alone: an item that is alone does not overflow the start edge");
+</script>
+</body>
