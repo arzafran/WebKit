@@ -627,7 +627,8 @@ inline bool ElementRuleCollector::ruleMatches(const RuleData& ruleData, unsigned
 
 #if ENABLE(CSS_SELECTOR_JIT)
     auto& compiledSelector = ruleData.compiledSelector();
-    const bool compilerEnabled = element().document().settings().cssSelectorJITCompilerEnabled();
+    // Compiled selectors don't stop at the tree root.
+    const bool compilerEnabled = element().document().settings().cssSelectorJITCompilerEnabled() && !m_treeRoot;
 
     if (compilerEnabled) {
         if (compiledSelector.status == SelectorCompilationStatus::NotCompiled)
@@ -659,6 +660,7 @@ inline bool ElementRuleCollector::ruleMatches(const RuleData& ruleData, unsigned
     }
     context.styleScopeOrdinal = styleScopeOrdinal;
     context.selectorMatchingState = m_selectorMatchingState;
+    context.treeRoot = m_treeRoot;
     if (scopingRoot) {
         context.scope = scopingRoot->scopingRoot;
         context.scopingRootMatchesVisited = scopingRoot->matchesVisited;
@@ -789,6 +791,7 @@ std::pair<bool, std::optional<Vector<ElementRuleCollector::ScopingRootWithDistan
     SelectorChecker checker(element().rootElement()->document());
     SelectorChecker::CheckingContext context(m_mode);
     context.styleScopeOrdinal = matchRequest.styleScopeOrdinal;
+    context.treeRoot = m_treeRoot;
 
     Vector<ScopingRootWithDistance> scopingRoots;
     auto isWithinScope = [&](auto& rule) {
@@ -835,6 +838,9 @@ std::pair<bool, std::optional<Vector<ElementRuleCollector::ScopingRootWithDistan
                             appendIfMatch(previousScopingRoot);
                     }
                 }
+
+                if (ancestor == m_treeRoot)
+                    break;
 
                 ++distance;
                 ancestor = ancestor->parentOrShadowHostElement();

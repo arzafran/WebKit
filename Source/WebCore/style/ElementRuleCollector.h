@@ -69,6 +69,8 @@ public:
 
     void setPseudoElementRequest(const std::optional<PseudoElementRequest>& request) { m_pseudoElementRequest = request; }
     void setMedium(const MQ::MediaQueryEvaluator& medium) { m_isPrintStyle = medium.isPrintMedia(); }
+    // Selectors don't match anything above this element or its siblings.
+    void setTreeRoot(const Element* treeRoot) { m_treeRoot = treeRoot; }
 
 
     NODELETE const MatchResult& matchResult() const;
@@ -136,6 +138,7 @@ private:
     const RefPtr<const RuleSet> m_userAgentMediaQueryStyle;
     const RefPtr<const RuleSet> m_dynamicViewTransitionsStyle;
     SelectorMatchingState* m_selectorMatchingState;
+    CheckedPtr<const Element> m_treeRoot;
 
     bool m_shouldIncludeEmptyRules { false };
     bool m_isPrintStyle { false };

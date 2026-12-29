@@ -260,7 +260,7 @@ auto Resolver::initializeStateAndStyle(const Element& element, const ResolutionC
         state.setStyle(Style::ComputedStyle::createPtrWithRegisteredInitialValues(document().customPropertyRegistry()));
         CheckedRef style = *state.style();
         CheckedRef parentStyle = *state.parentStyle();
-        if (&element == document().documentElement() && !context.isSVGUseTreeRoot) {
+        if (&element == document().documentElement() && !context.svgUseTreeRoot) {
             // Initial values for custom properties are inserted to the document element style. Don't overwrite them.
             style->inheritIgnoringCustomPropertiesFrom(parentStyle);
         } else
@@ -310,6 +310,7 @@ UnadjustedStyle Resolver::unadjustedStyleForElement(Element& element, const Reso
 
     ElementRuleCollector collector(element, m_ruleSets, context.selectorMatchingState);
     collector.setMedium(m_mediaQueryEvaluator);
+    collector.setTreeRoot(protect(context.svgUseTreeRoot).get());
     collector.matchAllRules(m_matchAuthorAndUserStyles, matchingBehavior != RuleMatchingBehavior::MatchAllRulesExcludingSMIL);
 
     auto matchedPseudoElements = collector.matchedPseudoElements();

@@ -687,18 +687,28 @@ void SVGElement::animatorWillBeDeleted(const QualifiedName& attributeName)
     propertyAnimatorFactory().animatorWillBeDeleted(attributeName);
 }
 
+// The topmost element copied into the same <use> shadow tree as this one. A nested <use> starts a new tree.
+static SVGElement* rootOfReferencedTree(const SVGElement& instance)
+{
+    CheckedPtr root = &instance;
+    while (CheckedPtr parent = dynamicDowncast<SVGElement>(root->parentElement())) {
+        RefPtr original = parent->correspondingElement();
+        if (!original || is<SVGUseElement>(*original))
+            break;
+        root = parent;
+    }
+    return root->correspondingElement();
+}
+
 std::optional<Style::UnadjustedStyle> SVGElement::resolveCustomStyle(const Style::ResolutionContext& resolutionContext, const Style::ComputedStyle*)
 {
     if (RefPtr styleElement = this->correspondingElement()) {
-        // Match the defining tree's rules against the instance and its shadow tree ancestors.
-        // External documents and the synthetic <g> and <svg> replacements need the original element.
-        if (&styleElement->document() == &document() && styleElement->localName() == localName())
-            return protect(styleElement->styleResolver())->unadjustedStyleForElement(*this, resolutionContext);
-
+        // Match selectors against the original element, because the instance tree has <g> and <svg> in place of
+        // <use> and <symbol>, and lacks elements that are not rendered.
         auto styleElementResolutionContext = resolutionContext;
         // Can't use the state since we are going to another part of the tree.
         styleElementResolutionContext.selectorMatchingState = nullptr;
-        styleElementResolutionContext.isSVGUseTreeRoot = true;
+        styleElementResolutionContext.svgUseTreeRoot = rootOfReferencedTree(*this);
         return styleElement->resolveStyle(styleElementResolutionContext);
     }
 

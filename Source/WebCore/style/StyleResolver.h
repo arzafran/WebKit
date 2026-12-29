@@ -78,7 +78,9 @@ struct ResolutionContext {
     SelectorMatchingState* selectorMatchingState { nullptr };
     CheckedPtr<TreeResolutionState> treeResolutionState { };
 
-    bool isSVGUseTreeRoot { false };
+    // For elements in an SVG <use> shadow tree, which get the style of the element they are a copy of:
+    // the topmost copied element. Selectors don't match outside it.
+    CheckedPtr<const Element> svgUseTreeRoot { };
 };
 
 using KeyframesRuleMap = HashMap<AtomString, Ref<StyleRuleKeyframes>>;

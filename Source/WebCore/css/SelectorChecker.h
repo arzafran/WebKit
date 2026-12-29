@@ -109,6 +109,8 @@ public:
         Vector<AtomString> classList;
         RefPtr<const ContainerNode> scope;
         CheckedPtr<const Element> hasScope;
+        // Matching does not go above this element or to its siblings.
+        CheckedPtr<const Element> treeRoot;
         bool matchesAllHasScopes { false };
         bool isEvaluatingScopingRoot { false };
         Style::ScopeOrdinal styleScopeOrdinal { Style::ScopeOrdinal::Element };
