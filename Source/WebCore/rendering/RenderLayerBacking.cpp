@@ -5576,20 +5576,20 @@ void RenderLayerBacking::paintContents(const GraphicsLayer& graphicsLayer, Graph
         paintSystemPreviewBadgeLayer(context, clip);
 #endif
     } else if (&graphicsLayer == layerForHorizontalScrollbar()) {
-        if (m_owningLayer->hasVisibleContent()) {
+        if (renderer().usedStyle().visibility() == UsedVisibility::Visible) {
             CheckedPtr scrollableArea = m_owningLayer->scrollableArea();
             ASSERT(scrollableArea);
 
             paintScrollbar(protect(scrollableArea->horizontalScrollbar()).get(), context, dirtyRect);
         }
     } else if (&graphicsLayer == layerForVerticalScrollbar()) {
-        if (m_owningLayer->hasVisibleContent()) {
+        if (renderer().usedStyle().visibility() == UsedVisibility::Visible) {
             CheckedPtr scrollableArea = m_owningLayer->scrollableArea();
             ASSERT(scrollableArea);
 
             paintScrollbar(protect(scrollableArea->verticalScrollbar()).get(), context, dirtyRect);
         }
-    } else if (&graphicsLayer == layerForScrollCorner()) {
+    } else if (&graphicsLayer == layerForScrollCorner() && renderer().usedStyle().visibility() == UsedVisibility::Visible) {
         CheckedPtr scrollableArea = m_owningLayer->scrollableArea();
         ASSERT(scrollableArea);
 
