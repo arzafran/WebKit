@@ -995,6 +995,11 @@ void RenderTreeBuilder::destroyAndCleanUpAnonymousWrappers(RenderObject& rendere
             return;
         }
 
+        if (is<RenderTable>(destroyRoot->parent())) {
+            tableBuilder().collapseAndDestroyAnonymousSiblingSections(*protect(destroyRoot.get()));
+            return;
+        }
+
         tableBuilder().collapseAndDestroyAnonymousSiblingTables(*protect(destroyRoot.get()));
     };
     collapseAndDestroyAnonymousSiblings();

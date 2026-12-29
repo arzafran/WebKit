@@ -56,6 +56,7 @@ public:
 
     void collapseAndDestroyAnonymousSiblingCells(const RenderTableCell& willBeDestroyed);
     void collapseAndDestroyAnonymousSiblingRows(const RenderTableRow& willBeDestroyed);
+    void collapseAndDestroyAnonymousSiblingSections(const RenderObject& willBeDestroyed);
     void collapseAndDestroyAnonymousSiblingTables(const RenderObject& willBeDestroyed);
 
     static RenderPtr<RenderTable> createAnonymousTableWithStyle(Document&, const Style::ComputedStyle&);
@@ -64,6 +65,8 @@ public:
     static RenderPtr<RenderTableSection> createAnonymousTableSectionWithStyle(Document&, const Style::ComputedStyle&);
 
 private:
+    void collapseAndDestroyAnonymousNextSection(RenderTable&, RenderTableSection& previousSection, RenderTableSection& nextSection);
+
     template <typename Parent, typename Child>
     RenderPtr<RenderObject> collapseAndDetachAnonymousNextSibling(Parent*, Child* previousChild, Child* nextChild);
 

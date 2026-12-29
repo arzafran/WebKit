@@ -291,6 +291,46 @@ void RenderTreeBuilder::Table::collapseAndDestroyAnonymousSiblingRows(const Rend
     auto toDestroy = collapseAndDetachAnonymousNextSibling<RenderTableSection, RenderTableRow>(protect(willBeDestroyed.section()), protect(willBeDestroyed.previousRow()), protect(willBeDestroyed.nextRow()));
 }
 
+void RenderTreeBuilder::Table::collapseAndDestroyAnonymousNextSection(RenderTable& table, RenderTableSection& previousSection, RenderTableSection& nextSection)
+{
+    if (previousSection.isBeforeOrAfterContent() || nextSection.isBeforeOrAfterContent())
+        return;
+
+    CheckedPtr previousLastRow = previousSection.lastRow();
+    CheckedPtr nextFirstRow = nextSection.firstRow();
+    auto sectionToDestroy = collapseAndDetachAnonymousNextSibling<RenderTable, RenderTableSection>(&table, &previousSection, &nextSection);
+    if (!sectionToDestroy)
+        return;
+    previousSection.setNeedsCellRecalc();
+
+    if (!previousLastRow || !nextFirstRow || previousLastRow->isBeforeOrAfterContent() || nextFirstRow->isBeforeOrAfterContent())
+        return;
+    CheckedPtr previousLastCell = previousLastRow->lastCell();
+    CheckedPtr nextFirstCell = nextFirstRow->firstCell();
+    auto rowToDestroy = collapseAndDetachAnonymousNextSibling<RenderTableSection, RenderTableRow>(&previousSection, previousLastRow.get(), nextFirstRow.get());
+    if (!rowToDestroy)
+        return;
+    nextFirstRow = nullptr;
+
+    if (!previousLastCell || !nextFirstCell || previousLastCell->isBeforeOrAfterContent() || nextFirstCell->isBeforeOrAfterContent())
+        return;
+    if (auto cellToDestroy = collapseAndDetachAnonymousNextSibling<RenderTableRow, RenderTableCell>(previousLastRow.get(), previousLastCell.get(), nextFirstCell.get())) {
+        nextFirstCell = nullptr;
+        downcast<RenderTableCell>(*cellToDestroy).invalidateLineLayout(RenderBlockFlow::InvalidationReason::InternalMove);
+    }
+}
+
+void RenderTreeBuilder::Table::collapseAndDestroyAnonymousSiblingSections(const RenderObject& willBeDestroyed)
+{
+    CheckedPtr table = dynamicDowncast<RenderTable>(willBeDestroyed.parent());
+    CheckedPtr previousSection = dynamicDowncast<RenderTableSection>(willBeDestroyed.previousSibling());
+    auto* nextSection = dynamicDowncast<RenderTableSection>(willBeDestroyed.nextSibling());
+    if (!table || !previousSection || !nextSection)
+        return;
+    // This may destroy the next section, so it cannot be protected.
+    SUPPRESS_UNCHECKED_ARG collapseAndDestroyAnonymousNextSection(*table, *previousSection, *nextSection);
+}
+
 void RenderTreeBuilder::Table::collapseAndDestroyAnonymousSiblingTables(const RenderObject& willBeDestroyed)
 {
     CheckedPtr previousTable = dynamicDowncast<RenderTable>(willBeDestroyed.previousSibling());
@@ -303,27 +343,17 @@ void RenderTreeBuilder::Table::collapseAndDestroyAnonymousSiblingTables(const Re
         return;
 
     CheckedPtr previousLastSection = dynamicDowncast<RenderTableSection>(previousTable->lastChild());
-    CheckedPtr nextFirstSection = dynamicDowncast<RenderTableSection>(nextTable->firstChild());
-    CheckedPtr previousLastRow = previousLastSection ? previousLastSection->lastRow() : nullptr;
-    CheckedPtr nextFirstRow = nextFirstSection ? nextFirstSection->firstRow() : nullptr;
+    auto* nextFirstSection = dynamicDowncast<RenderTableSection>(nextTable->firstChild());
 
     m_builder.moveAllChildren(*nextTable, *previousTable, RenderTreeBuilder::NormalizeAfterInsertion::No);
     auto tableToDestroy = m_builder.detach(*protect(nextTable->parent()), *nextTable, WillBeDestroyed::Yes, CanCollapseAnonymousBlock::No);
     nextTable = nullptr;
     previousTable->setNeedsSectionRecalc();
 
-    if (!previousLastSection || !nextFirstSection || previousLastSection->nextSibling() != nextFirstSection.get())
+    if (!previousLastSection || !nextFirstSection || previousLastSection->nextSibling() != nextFirstSection)
         return;
-    auto sectionToDestroy = collapseAndDetachAnonymousNextSibling<RenderTable, RenderTableSection>(previousTable.get(), previousLastSection.get(), nextFirstSection.get());
-    if (!sectionToDestroy)
-        return;
-    nextFirstSection = nullptr;
-    previousLastSection->setNeedsCellRecalc();
-
-    if (!previousLastRow || !nextFirstRow || previousLastRow->nextRow() != nextFirstRow.get())
-        return;
-    if (auto rowToDestroy = collapseAndDetachAnonymousNextSibling<RenderTableSection, RenderTableRow>(previousLastSection.get(), previousLastRow.get(), nextFirstRow.get()))
-        nextFirstRow = nullptr;
+    // This may destroy the next table's first section, so it cannot be protected.
+    SUPPRESS_UNCHECKED_ARG collapseAndDestroyAnonymousNextSection(*previousTable, *previousLastSection, *nextFirstSection);
 }
 
 RenderPtr<RenderTable> RenderTreeBuilder::Table::createAnonymousTableWithStyle(Document& document, const Style::ComputedStyle& style)
