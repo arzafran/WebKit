@@ -11,7 +11,8 @@
             testRunner.waitUntilDone();
         }
 
-        svg.setCurrentTime(0.5);
+        // Seek into the interval. A seek past its end would not send an end event.
+        svg.setCurrentTime(0.3);
 
         function handleEndEvent(event) {
             if (window.testRunner)
