@@ -1,0 +1,9 @@
+A
+A
+AB
+
+PASS setAttribute()
+PASS baseVal item
+PASS Without an animation, animVal items held by script follow the attribute
+PASS Without an animation, an animVal transform held by script follows the attribute
+
