@@ -651,6 +651,7 @@ void ScriptModuleLoader::notifyFinished(ModuleScriptLoader& moduleScriptLoader, 
         // Other types cannot import, and a module of another type can have the same URL.
         if (type == ModuleType::JavaScript || type == ModuleType::WebAssembly) {
             // The latest load decides, also when it has no policy of its own to pass on.
+            // FIXME: import() calls in modules with the same response URL all use the policy of the latest one. Each module should keep its own, for example in its script fetcher.
             auto store = [referrerPolicy = loader.descendantReferrerPolicy()](auto& policies, const String& url) {
                 if (url.isNull())
                     return;
