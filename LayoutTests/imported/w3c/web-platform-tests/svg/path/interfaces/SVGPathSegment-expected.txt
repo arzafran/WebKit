@@ -7,4 +7,6 @@ PASS Test path.getPathData({normalize: true}) straight lines
 PASS Test path.getPathData({normalize: true}) cubic
 PASS Test path.getPathData({normalize: true}) quadratic
 PASS Test path.getPathData({normalize: true}) elliptical arc
+PASS Test path.getPathData({normalize: true}) degenerate arc
+PASS Test path.getPathData({normalize: true}) degenerate arc 2
 

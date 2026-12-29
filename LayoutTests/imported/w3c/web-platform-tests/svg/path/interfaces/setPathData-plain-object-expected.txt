@@ -1,5 +1,6 @@
 
 PASS setPathData() accepts plain object literals
+PASS setPathData() converts numeric strings to path coordinates
 PASS setPathData() accepts spread from a generator
 PASS setPathData() accepts typed-array values
 PASS setPathData() ignores extra properties on segment objects

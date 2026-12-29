@@ -1,4 +1,7 @@
 
 PASS setPathData() fires a MutationObserver record for the d attribute
 PASS setPathData([]) fires a MutationObserver record
+PASS setPathData() with only invalid segments fires a MutationObserver record
+PASS setPathData() with an empty sequence on a path without d fires no record
+PASS setPathData() with only invalid segments on a path without d fires no record
 

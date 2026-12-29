@@ -2,23 +2,94 @@
 PASS setPathData() with an unknown command letter truncates at that segment
 PASS setPathData() with extra values truncates at that segment
 PASS setPathData() with too few values truncates at that segment
+PASS setPathData() drops Z with 1 values along with the rest
+PASS setPathData() drops z with 1 values along with the rest
+PASS setPathData() drops H with 0 values along with the rest
+PASS setPathData() drops H with 2 values along with the rest
+PASS setPathData() drops h with 0 values along with the rest
+PASS setPathData() drops h with 2 values along with the rest
+PASS setPathData() drops V with 0 values along with the rest
+PASS setPathData() drops V with 2 values along with the rest
+PASS setPathData() drops v with 0 values along with the rest
+PASS setPathData() drops v with 2 values along with the rest
+PASS setPathData() drops M with 1 values along with the rest
+PASS setPathData() drops M with 3 values along with the rest
+PASS setPathData() drops m with 1 values along with the rest
+PASS setPathData() drops m with 3 values along with the rest
+PASS setPathData() drops L with 1 values along with the rest
+PASS setPathData() drops L with 3 values along with the rest
+PASS setPathData() drops l with 1 values along with the rest
+PASS setPathData() drops l with 3 values along with the rest
+PASS setPathData() drops T with 1 values along with the rest
+PASS setPathData() drops T with 3 values along with the rest
+PASS setPathData() drops t with 1 values along with the rest
+PASS setPathData() drops t with 3 values along with the rest
+PASS setPathData() drops Q with 3 values along with the rest
+PASS setPathData() drops Q with 5 values along with the rest
+PASS setPathData() drops q with 3 values along with the rest
+PASS setPathData() drops q with 5 values along with the rest
+PASS setPathData() drops S with 3 values along with the rest
+PASS setPathData() drops S with 5 values along with the rest
+PASS setPathData() drops s with 3 values along with the rest
+PASS setPathData() drops s with 5 values along with the rest
+PASS setPathData() drops C with 5 values along with the rest
+PASS setPathData() drops C with 7 values along with the rest
+PASS setPathData() drops c with 5 values along with the rest
+PASS setPathData() drops c with 7 values along with the rest
+PASS setPathData() drops A with 6 values along with the rest
+PASS setPathData() drops A with 8 values along with the rest
+PASS setPathData() drops a with 6 values along with the rest
+PASS setPathData() drops a with 8 values along with the rest
 PASS setPathData() with NaN truncates at that segment
 PASS setPathData() with Infinity truncates at that segment
+PASS setPathData() with -Infinity truncates at that segment
+PASS setPathData() with NaN as the last value of L truncates at that segment
+PASS setPathData() with NaN as the last value of C truncates at that segment
+PASS setPathData() with NaN as the arc rotation truncates at that segment
+PASS setPathData() with Infinity as the last value of A truncates at that segment
+PASS setPathData() removes d for a leading moveto with a non-numeric string
+PASS setPathData() removes d for a leading moveto with a value overflowing a float
+PASS setPathData() with a segment without values throws without changing the path
+PASS setPathData() with a segment without a type throws without changing the path
+PASS setPathData() with non-iterable values throws without changing the path
+PASS setPathData() with a null argument throws without changing the path
+PASS setPathData() with a non-iterable argument throws without changing the path
+PASS setPathData() with a Symbol coordinate throws without changing the path
+PASS setPathData() with a segment without values after an invalid segment throws without changing the path
 PASS setPathData() rejects ClosePath with non-empty values
 PASS setPathData() rejects multi-character type strings
+PASS setPathData() rejects the type " L"
+PASS setPathData() rejects the type "L "
+PASS setPathData() rejects the type ""
+PASS setPathData() rejects the type "L\u0000"
+PASS setPathData() rejects the type "Ｌ"
+PASS setPathData() rejects the type "K"
 PASS setPathData() rejects A large-arc flag -1
 PASS setPathData() rejects A large-arc flag 0.5
+PASS setPathData() rejects A large-arc flag 0.99999
 PASS setPathData() rejects A large-arc flag 2
+PASS setPathData() rejects A large-arc flag NaN
 PASS setPathData() rejects A sweep flag -1
 PASS setPathData() rejects A sweep flag 0.5
+PASS setPathData() rejects A sweep flag 0.99999
 PASS setPathData() rejects A sweep flag 2
+PASS setPathData() rejects A sweep flag NaN
 PASS setPathData() rejects a large-arc flag -1
 PASS setPathData() rejects a large-arc flag 0.5
+PASS setPathData() rejects a large-arc flag 0.99999
 PASS setPathData() rejects a large-arc flag 2
+PASS setPathData() rejects a large-arc flag NaN
 PASS setPathData() rejects a sweep flag -1
 PASS setPathData() rejects a sweep flag 0.5
+PASS setPathData() rejects a sweep flag 0.99999
 PASS setPathData() rejects a sweep flag 2
+PASS setPathData() rejects a sweep flag NaN
+PASS setPathData() accepts A large-arc flag 1.00000001, which is 1 as a float
+PASS setPathData() accepts A large-arc flag 1e-46, which is 0 as a float
+PASS setPathData() accepts A sweep flag 1.00000001, which is 1 as a float
+PASS setPathData() accepts A sweep flag 1e-46, which is 0 as a float
 PASS setPathData() rejects a leading non-moveto segment
+PASS setPathData() does not skip a leading non-moveto to a later moveto
 PASS setPathData() rejects a leading moveto with the wrong arity
 PASS setPathData() accepts a leading relative moveto
 
