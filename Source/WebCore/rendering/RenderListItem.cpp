@@ -434,9 +434,11 @@ void RenderListItem::updateValueNow() const
         value = *previous->m_value;
     else if (CheckedPtr renderer = list->renderer()) {
         auto directives = renderer->style().usedCounterDirectives().map.get("list-item"_s);
-        if (orderedList && !directives.resetValue && !directives.setValue)
-            value = counterResetForOrderedList(*orderedList) + directives.incrementValue.value_or(0);
-        else
+        if (orderedList && !directives.resetValue && !directives.setValue) {
+            value = counterResetForOrderedList(*orderedList);
+            if (directives.incrementValue && isInBounds<int>(value + *directives.incrementValue))
+                value += *directives.incrementValue;
+        } else
             value = valueAfter(0, directives, 0);
     }
 
