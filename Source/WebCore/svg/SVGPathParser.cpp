@@ -406,7 +406,7 @@ bool SVGPathParser::parsePathData(bool checkForInitialMoveTo)
         // After closepath, a command other than moveto starts a new subpath at the same point.
         if (m_pathParsingMode == NormalizedParsing && m_lastCommand == SVGPathSegType::ClosePath
             && command != SVGPathSegType::MoveToAbs && command != SVGPathSegType::MoveToRel && command != SVGPathSegType::Unknown) {
-            m_consumer->moveTo(m_currentPoint, false, AbsoluteCoordinates);
+            m_consumer->beginSubpathAfterClosePath(m_currentPoint);
             m_closePath = false;
         }
 

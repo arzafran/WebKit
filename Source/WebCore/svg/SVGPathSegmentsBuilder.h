@@ -47,6 +47,9 @@ private:
     void curveToCubic(const FloatPoint& controlPoint1, const FloatPoint& controlPoint2, const FloatPoint&, PathCoordinateMode) final;
     void closePath() final;
 
+    // getPathData() reports only the commands in the path data.
+    void beginSubpathAfterClosePath(const FloatPoint&) final { }
+
     // Only used in UnalteredParsing mode.
     void lineToHorizontal(float, PathCoordinateMode) final;
     void lineToVertical(float, PathCoordinateMode) final;

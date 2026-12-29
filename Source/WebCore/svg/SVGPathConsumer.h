@@ -55,6 +55,9 @@ public:
     virtual void curveToCubic(const FloatPoint& controlPoint1, const FloatPoint& controlPoint2, const FloatPoint&, PathCoordinateMode) = 0;
     virtual void closePath() = 0;
 
+    // Only used in NormalizedParsing mode, when a command other than moveto follows closepath.
+    virtual void beginSubpathAfterClosePath(const FloatPoint& point) { moveTo(point, false, AbsoluteCoordinates); }
+
     // Only used in UnalteredParsing mode.
     virtual void lineToHorizontal(float, PathCoordinateMode) = 0;
     virtual void lineToVertical(float, PathCoordinateMode) = 0;
