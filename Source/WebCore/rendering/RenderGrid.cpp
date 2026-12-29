@@ -2127,12 +2127,12 @@ const RenderBox* RenderGrid::baselineGridItem(ItemPosition alignment) const
     return baselineGridItem.get();
 }
 
-LayoutUnit RenderGrid::columnAxisBaselineOffsetForGridItem(const RenderBox& gridItem) const
+std::optional<LayoutUnit> RenderGrid::columnAxisBaselineOffsetForGridItem(const RenderBox& gridItem) const
 {
     // FIXME : CSS Grid Lanes does not properly handle baseline calculations currently.
     // We will just skip this running this step if we detect the RenderGrid is a grid lanes container for now.
     if (isGridLanes())
-        return LayoutUnit { };
+        return std::nullopt;
 
     if (isSubgridRows()) {
         CheckedPtr outer = downcast<RenderGrid>(parent());
@@ -2143,12 +2143,12 @@ LayoutUnit RenderGrid::columnAxisBaselineOffsetForGridItem(const RenderBox& grid
     return m_trackSizingAlgorithm.baselineOffsetForGridItem(gridItem, Style::GridTrackSizingDirection::Rows);
 }
 
-LayoutUnit RenderGrid::rowAxisBaselineOffsetForGridItem(const RenderBox& gridItem) const
+std::optional<LayoutUnit> RenderGrid::rowAxisBaselineOffsetForGridItem(const RenderBox& gridItem) const
 {
     // FIXME : CSS Grid Lanes does not properly handle baseline calculations currently.
     // We will just skip this running this step if we detect the RenderGrid is a grid lanes container for now.
     if (isGridLanes())
-        return LayoutUnit { };
+        return std::nullopt;
 
     if (isSubgridColumns()) {
         CheckedPtr outer = downcast<RenderGrid>(parent());
@@ -2274,9 +2274,11 @@ std::pair<LayoutUnit, LayoutUnit> RenderGrid::alignmentStartAndOffsetForGridItem
         end = start + alignmentContainer.size;
     }
     auto alignment = selfAlignmentForGridItem(gridItem, Style::logicalAxis(direction), protect(style()));
+    auto overflow = alignment.overflow();
     // https://drafts.csswg.org/css-align-3/#baseline-values
-    // The fallback alignment of a baseline alignment is safe.
-    auto overflow = isBaselinePosition(alignment.position()) ? OverflowAlignment::Safe : alignment.overflow();
+    // An item that shares its baseline with no other item uses the fallback alignment, which is safe.
+    if (isBaselinePosition(alignment.position()) && !(direction == Style::GridTrackSizingDirection::Rows ? columnAxisBaselineOffsetForGridItem(gridItem) : rowAxisBaselineOffsetForGridItem(gridItem)))
+        overflow = OverflowAlignment::Safe;
     return { start, computeOverflowAlignmentOffset(overflow, end - start, gridItemSize) };
 }
 
@@ -2290,9 +2292,9 @@ LayoutUnit RenderGrid::columnAxisOffsetForGridItem(const RenderBox& gridItem, Gr
     GridAxisPosition axisPosition = columnAxisPositionForGridItem(gridItem);
     switch (axisPosition) {
     case GridAxisPosition::GridAxisStart:
-        return startPosition + columnAxisBaselineOffsetForGridItem(gridItem);
+        return startPosition + columnAxisBaselineOffsetForGridItem(gridItem).value_or(0_lu);
     case GridAxisPosition::GridAxisEnd:
-        return (startPosition + offsetFromStartPosition) - columnAxisBaselineOffsetForGridItem(gridItem);
+        return (startPosition + offsetFromStartPosition) - columnAxisBaselineOffsetForGridItem(gridItem).value_or(0_lu);
     case GridAxisPosition::GridAxisCenter:
         return startPosition + (offsetFromStartPosition / 2);
     }
@@ -2306,7 +2308,7 @@ LayoutUnit RenderGrid::rowAxisOffsetForGridItem(const RenderBox& gridItem, GridL
     if (GridLayoutFunctions::hasAutoMarginsInRowAxis(gridItem, writingMode()))
         return gridAreaPositionForInFlowGridItem(gridItem, Style::GridTrackSizingDirection::Columns).first + marginStartForChild(gridItem);
     LayoutUnit rowAxisGridItemSize = GridLayoutFunctions::isOrthogonalGridItem(*this, gridItem) ? gridItem.logicalHeight() + gridItem.marginLogicalHeight() : gridItem.logicalWidth() + gridItem.marginLogicalWidth();
-    auto rowAxisBaselineOffset = rowAxisBaselineOffsetForGridItem(gridItem);
+    auto rowAxisBaselineOffset = rowAxisBaselineOffsetForGridItem(gridItem).value_or(0_lu);
     auto [alignmentStart, offsetFromStartPosition] = alignmentStartAndOffsetForGridItem(gridItem, Style::GridTrackSizingDirection::Columns, gridLanesResult, rowAxisGridItemSize);
     LayoutUnit startPosition = alignmentStart + marginStartForChild(gridItem);
     GridAxisPosition axisPosition = rowAxisPositionForGridItem(gridItem);

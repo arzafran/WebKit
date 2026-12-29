@@ -269,8 +269,8 @@ private:
     std::optional<LayoutUnit> lastLineBaseline() const final;
     const RenderBox* baselineGridItem(ItemPosition alignment) const;
 
-    LayoutUnit columnAxisBaselineOffsetForGridItem(const RenderBox&) const;
-    LayoutUnit rowAxisBaselineOffsetForGridItem(const RenderBox&) const;
+    std::optional<LayoutUnit> columnAxisBaselineOffsetForGridItem(const RenderBox&) const;
+    std::optional<LayoutUnit> rowAxisBaselineOffsetForGridItem(const RenderBox&) const;
 
     NODELETE unsigned nonCollapsedTracks(Style::GridTrackSizingDirection) const;
 

@@ -119,7 +119,7 @@ void GridBaselineAlignment::updateBaselineAlignmentContext(ItemPosition preferen
     alignment.maxAscent = std::max(alignment.maxAscent, ascent);
 }
 
-LayoutUnit GridBaselineAlignment::baselineOffsetForGridItem(ItemPosition preference, unsigned sharedContext, const RenderBox& gridItem, Style::GridTrackSizingDirection alignmentContextType) const
+std::optional<LayoutUnit> GridBaselineAlignment::baselineOffsetForGridItem(ItemPosition preference, unsigned sharedContext, const RenderBox& gridItem, Style::GridTrackSizingDirection alignmentContextType) const
 {
     ASSERT(isBaselinePosition(preference));
     auto& contextMap = alignmentContextType == Style::GridTrackSizingDirection::Rows ? m_rowAlignmentContextStates : m_columnAlignmentContextStates;
@@ -128,10 +128,10 @@ LayoutUnit GridBaselineAlignment::baselineOffsetForGridItem(ItemPosition prefere
     auto& context = it->value;
     auto groupIndex = context.sharedGroups->sharedGroupIndex(gridItem.writingMode(), preference);
     if (groupIndex >= context.alignments.size())
-        return { };
+        return std::nullopt;
     auto& alignment = context.alignments[groupIndex];
     if (alignment.alignmentSubjectCount < 2)
-        return { };
+        return std::nullopt;
     return alignment.maxAscent - logicalAscentForGridItem(gridItem, alignmentContextType, preference);
 }
 

@@ -1096,7 +1096,7 @@ LayoutUnit GridTrackSizingAlgorithmStrategy::logicalHeightForGridItem(RenderBox&
 
     gridItem.layoutIfNeeded();
 
-    auto gridItemLogicalHeight = gridItem.logicalHeight() + GridLayoutFunctions::marginLogicalSizeForGridItem(*renderGrid(), gridItemBlockDirection, gridItem) + m_algorithm.baselineOffsetForGridItem(gridItem, direction());
+    auto gridItemLogicalHeight = gridItem.logicalHeight() + GridLayoutFunctions::marginLogicalSizeForGridItem(*renderGrid(), gridItemBlockDirection, gridItem) + m_algorithm.baselineOffsetForGridItem(gridItem, direction()).value_or(0_lu);
     if (intrinsicLogicalHeightsForRowSizingFirstPass && sizingState() == GridTrackSizingAlgorithm::SizingState::RowSizingFirstIteration)
         intrinsicLogicalHeightsForRowSizingFirstPass->setSizeForGridItem(gridItem, gridItemLogicalHeight);
 
@@ -1155,7 +1155,7 @@ LayoutUnit GridTrackSizingAlgorithmStrategy::minContentContributionForGridItem(R
             return 0_lu;
         }();
 
-        return std::max(minContentLogicalWidth, minLogicalWidth) + GridLayoutFunctions::marginLogicalSizeForGridItem(*renderGrid(), gridItemInlineDirection, gridItem) + m_algorithm.baselineOffsetForGridItem(gridItem, direction());
+        return std::max(minContentLogicalWidth, minLogicalWidth) + GridLayoutFunctions::marginLogicalSizeForGridItem(*renderGrid(), gridItemInlineDirection, gridItem) + m_algorithm.baselineOffsetForGridItem(gridItem, direction()).value_or(0_lu);
     }
 
     if (updateOverridingContainingBlockContentSizeForGridItem(gridItem, gridItemInlineDirection)) {
@@ -1201,7 +1201,7 @@ LayoutUnit GridTrackSizingAlgorithmStrategy::maxContentContributionForGridItem(R
             return gridItem.maxContentLogicalWidthContribution();
         }();
 
-        return maxContentLogicalWidth + GridLayoutFunctions::marginLogicalSizeForGridItem(*renderGrid(), gridItemInlineDirection, gridItem) + m_algorithm.baselineOffsetForGridItem(gridItem, direction());
+        return maxContentLogicalWidth + GridLayoutFunctions::marginLogicalSizeForGridItem(*renderGrid(), gridItemInlineDirection, gridItem) + m_algorithm.baselineOffsetForGridItem(gridItem, direction()).value_or(0_lu);
     }
 
     if (updateOverridingContainingBlockContentSizeForGridItem(gridItem, gridItemInlineDirection))
@@ -1250,7 +1250,7 @@ LayoutUnit GridTrackSizingAlgorithmStrategy::minContributionForGridItem(RenderBo
         return overflow == Overflow::Visible || overflow == Overflow::Clip;
     };
 
-    LayoutUnit baselineShim = m_algorithm.baselineOffsetForGridItem(gridItem, direction());
+    LayoutUnit baselineShim = m_algorithm.baselineOffsetForGridItem(gridItem, direction()).value_or(0_lu);
 
     if (gridItemMinSize.isAuto()) {
         if (!computedOverflowIsNotScrollable())
@@ -1335,20 +1335,20 @@ ItemPosition GridTrackSizingAlgorithm::baselineAlignmentPositionForGridItem(cons
     return parentGrid->selfAlignmentForGridItem(gridItem, Style::logicalAxis(parentAlignmentContextType), protect(parentGrid->style())).position();
 }
 
-LayoutUnit GridTrackSizingAlgorithm::baselineOffsetForGridItem(const RenderBox& gridItem, Style::GridTrackSizingDirection alignmentContextType) const
+std::optional<LayoutUnit> GridTrackSizingAlgorithm::baselineOffsetForGridItem(const RenderBox& gridItem, Style::GridTrackSizingDirection alignmentContextType) const
 {
     // If we haven't yet initialized this axis (which can be the case if we're doing
     // prelayout of a subgrid), then we can't know the baseline offset.
     if (tracks(alignmentContextType).isEmpty())
-        return LayoutUnit();
+        return std::nullopt;
 
     if (!participateInBaselineAlignment(gridItem, alignmentContextType))
-        return LayoutUnit();
+        return std::nullopt;
 
     // In a subgridded axis the baseline alignment context belongs to the outer grid, see
     // RenderGrid::columnAxisBaselineOffsetForGridItem().
     if (m_renderGrid->isSubgrid(alignmentContextType))
-        return LayoutUnit();
+        return std::nullopt;
 
     auto align = baselineAlignmentPositionForGridItem(gridItem, alignmentContextType);
     auto alignmentContext = GridLayoutFunctions::alignmentContextForBaselineAlignment(*m_renderGrid, gridItem, alignmentContextType, align);
