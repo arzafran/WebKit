@@ -37,7 +37,7 @@ namespace WebCore {
 LayoutUnit GridBaselineAlignment::logicalAscentForGridItem(const RenderBox& gridItem, Style::GridTrackSizingDirection alignmentContextType, ItemPosition position) const
 {
     auto hasOrthogonalAncestorSubgrids = [&] {
-        for (CheckedRef currentAncestorSubgrid : ancestorSubgridsOfGridItem(gridItem, Style::GridTrackSizingDirection::Rows)) {
+        for (CheckedRef currentAncestorSubgrid : ancestorSubgridsOfGridItem(gridItem, alignmentContextType)) {
             if (currentAncestorSubgrid->isHorizontalWritingMode() != currentAncestorSubgrid->parent()->isHorizontalWritingMode())
                 return true;
         }
@@ -45,8 +45,9 @@ LayoutUnit GridBaselineAlignment::logicalAscentForGridItem(const RenderBox& grid
     };
 
     ExtraMarginsFromSubgrids extraMarginsFromAncestorSubgrids;
-    if (alignmentContextType == Style::GridTrackSizingDirection::Rows && !hasOrthogonalAncestorSubgrids())
-        extraMarginsFromAncestorSubgrids = GridLayoutFunctions::extraMarginForSubgridAncestors(Style::GridTrackSizingDirection::Rows, gridItem);
+    // Items of subgrids only participate when they have a baseline of their own, which is measured from their block-start edge.
+    if (!hasOrthogonalAncestorSubgrids())
+        extraMarginsFromAncestorSubgrids = GridLayoutFunctions::extraMarginForSubgridAncestors(alignmentContextType, gridItem, mapSideLogicalToPhysical(gridItem.writingMode(), LogicalBoxSide::BlockStart));
 
     LayoutUnit ascent = ascentForGridItem(gridItem, alignmentContextType, position) + extraMarginsFromAncestorSubgrids.extraTrackStartMargin();
     return position == ItemPosition::LastBaseline ? descentForGridItem(gridItem, ascent, alignmentContextType, extraMarginsFromAncestorSubgrids) : ascent;

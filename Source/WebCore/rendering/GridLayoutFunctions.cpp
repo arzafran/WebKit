@@ -109,12 +109,16 @@ static ExtraMarginsFromSubgrids extraMarginForSubgrid(const RenderGrid& parent, 
     return extraMargins;
 }
 
-ExtraMarginsFromSubgrids extraMarginForSubgridAncestors(Style::GridTrackSizingDirection direction, const RenderBox& gridItem)
+ExtraMarginsFromSubgrids extraMarginForSubgridAncestors(Style::GridTrackSizingDirection direction, const RenderBox& gridItem, std::optional<BoxSide> startSide)
 {
     ExtraMarginsFromSubgrids extraMargins;
     for (CheckedRef currentAncestorSubgrid : ancestorSubgridsOfGridItem(gridItem, direction)) {
         GridSpan span = currentAncestorSubgrid->gridSpanForGridItem(gridItem, direction);
-        extraMargins += extraMarginForSubgrid(currentAncestorSubgrid, span.startLine(), span.endLine(), direction);
+        auto extraMarginsForCurrentSubgrid = extraMarginForSubgrid(currentAncestorSubgrid, span.startLine(), span.endLine(), direction);
+        auto subgridStart = direction == Style::GridTrackSizingDirection::Columns ? LogicalBoxSide::InlineStart : LogicalBoxSide::BlockStart;
+        if (startSide && *startSide != mapSideLogicalToPhysical(currentAncestorSubgrid->writingMode(), subgridStart))
+            extraMarginsForCurrentSubgrid.flip();
+        extraMargins += extraMarginsForCurrentSubgrid;
     }
     return extraMargins;
 }

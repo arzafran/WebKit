@@ -25,6 +25,7 @@
 
 #pragma once
 
+#include "BoxSides.h"
 #include "LayoutUnit.h"
 #include "RenderBox.h"
 
@@ -62,6 +63,7 @@ struct ExtraMarginsFromSubgrids {
 
     void addTrackStartMargin(LayoutUnit extraMargin) { m_extraMargins.first += extraMargin; }
     void addTrackEndMargin(LayoutUnit extraMargin) { m_extraMargins.second += extraMargin; }
+    void flip() { std::swap(m_extraMargins.first, m_extraMargins.second); }
 
     std::pair<LayoutUnit, LayoutUnit> m_extraMargins;
 };
@@ -83,7 +85,8 @@ NODELETE bool hasRelativeOrKeywordOrAutoSizeForGridItem(const RenderBox& gridIte
 
 NODELETE bool isFlippedDirection(const RenderGrid&, Style::GridTrackSizingDirection);
 NODELETE bool isSubgridReversedDirection(const RenderGrid&, Style::GridTrackSizingDirection outerDirection, const RenderGrid& subgrid);
-ExtraMarginsFromSubgrids extraMarginForSubgridAncestors(Style::GridTrackSizingDirection, const RenderBox& gridItem);
+// The start margins are at the start of each subgrid, or at the given side when there is one. Subgrids can have opposite directions.
+ExtraMarginsFromSubgrids extraMarginForSubgridAncestors(Style::GridTrackSizingDirection, const RenderBox& gridItem, std::optional<BoxSide> startSide = std::nullopt);
 
 NODELETE unsigned alignmentContextForBaselineAlignment(const RenderGrid&, const RenderBox&, Style::GridTrackSizingDirection, ItemPosition);
 

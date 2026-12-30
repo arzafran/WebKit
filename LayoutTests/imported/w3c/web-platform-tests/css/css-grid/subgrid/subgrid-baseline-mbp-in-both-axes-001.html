@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>CSS Grid Test: Margins, borders, padding and gaps of subgrids move the baselines of their items in both axes</title>
+<link rel="help" href="https://drafts.csswg.org/css-grid-2/#subgrid-item-contribution">
+<link rel="help" href="https://drafts.csswg.org/css-align-3/#baseline-align-self">
+<meta name="assert" content="Items that share a baseline line up when some of them are in a subgrid, whichever side their baseline is measured from and whichever way the subgrid runs">
+<style>
+.grid {
+  display: grid;
+  position: relative;
+  width: 200px;
+  grid-template-columns: 200px;
+  margin-bottom: 10px;
+}
+.subgrid {
+  display: grid;
+  grid-template-columns: subgrid;
+  margin: 0 7px 0 3px;
+  border: 5px solid lightblue;
+  padding: 0 20px 0 10px;
+}
+.item {
+  block-size: 20px;
+  line-height: 0;
+  background: orange;
+}
+.item > span {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+}
+.rl { writing-mode: vertical-rl; }
+.lr { writing-mode: vertical-lr; }
+.first > .item, .first > .subgrid > .item { justify-self: baseline; }
+.last > .item, .last > .subgrid > .item { justify-self: last baseline; }
+.columns {
+  width: 210px;
+  grid-template-columns: 100px 100px;
+  gap: 10px;
+}
+.columns > .subgrid {
+  grid-column: 1 / span 2;
+  gap: 20px;
+}
+.rows {
+  writing-mode: vertical-lr;
+  height: 100px;
+  grid-template: 200px / 50px 50px;
+}
+.rows > .subgrid {
+  grid-template: subgrid / auto;
+}
+.rows.first > .item, .rows.first > .subgrid > .item { align-self: baseline; justify-self: start; }
+.rows.last > .item, .rows.last > .subgrid > .item { align-self: last baseline; justify-self: start; }
+</style>
+<script src="/resources/testharness.js"></script>
+<script src="/resources/testharnessreport.js"></script>
+<script src="/resources/check-layout-th.js"></script>
+<body>
+
+<!-- The subgrid takes 18px at the left and 32px at the right. Every baseline is in the middle of a 20px wide item. -->
+<div class="grid first" id="first-rl">
+  <div class="item rl" data-offset-x="148"><span></span></div>
+  <div class="subgrid"><div class="item rl" data-offset-x="148"><span></span></div></div>
+</div>
+<div class="grid last" id="last-rl">
+  <div class="item rl" data-offset-x="18"><span></span></div>
+  <div class="subgrid"><div class="item rl" data-offset-x="18"><span></span></div></div>
+</div>
+<div class="grid first" id="first-lr">
+  <div class="item lr" data-offset-x="18"><span></span></div>
+  <div class="subgrid"><div class="item lr" data-offset-x="18"><span></span></div></div>
+</div>
+<div class="grid last" id="last-lr">
+  <div class="item lr" data-offset-x="148"><span></span></div>
+  <div class="subgrid"><div class="item lr" data-offset-x="148"><span></span></div></div>
+</div>
+
+<div class="grid first" id="first-rl-in-rtl-subgrid">
+  <div class="item rl" data-offset-x="148"><span></span></div>
+  <div class="subgrid" dir="rtl"><div class="item rl" data-offset-x="148"><span></span></div></div>
+</div>
+<div class="grid last" id="last-rl-in-rtl-subgrid">
+  <div class="item rl" data-offset-x="18"><span></span></div>
+  <div class="subgrid" dir="rtl"><div class="item rl" data-offset-x="18"><span></span></div></div>
+</div>
+<div class="grid first" id="first-rl-in-rtl-grid" dir="rtl">
+  <div class="item rl" data-offset-x="148"><span></span></div>
+  <div class="subgrid" dir="ltr"><div class="item rl" data-offset-x="148"><span></span></div></div>
+</div>
+
+<!-- The gaps of the subgrid are 10px wider than those of the grid, so the subgrid takes 5px at each side of a gap. -->
+<div class="grid columns first" id="gaps">
+  <div class="item rl" data-offset-x="75"><span></span></div>
+  <div class="item rl" data-offset-x="158"><span></span></div>
+  <div class="subgrid">
+    <div class="item rl" data-offset-x="75"><span></span></div>
+    <div class="item rl" data-offset-x="158"><span></span></div>
+  </div>
+</div>
+
+<div class="grid rows first" id="rows-first-rl">
+  <div class="item rl" data-offset-x="148"><span></span></div>
+  <div class="subgrid"><div class="item rl" data-offset-x="148"><span></span></div></div>
+</div>
+<div class="grid rows last" id="rows-last-rl">
+  <div class="item rl" data-offset-x="18"><span></span></div>
+  <div class="subgrid"><div class="item rl" data-offset-x="18"><span></span></div></div>
+</div>
+<div class="grid rows first" id="rows-first-lr">
+  <div class="item lr" data-offset-x="18"><span></span></div>
+  <div class="subgrid"><div class="item lr" data-offset-x="18"><span></span></div></div>
+</div>
+
+<div class="grid first" id="dynamic">
+  <div class="item rl" data-offset-x="148"><span></span></div>
+  <div class="subgrid" style="margin-right: 0"><div class="item rl" data-offset-x="148"><span></span></div></div>
+</div>
+
+<script>
+document.body.offsetHeight;
+document.querySelector("#dynamic > .subgrid").style.marginRight = "";
+for (const grid of document.querySelectorAll(".grid"))
+  checkLayout(`#${grid.id}`, false);
+done();
+</script>
+</body>
