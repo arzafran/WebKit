@@ -1,5 +1,7 @@
 
 PASS moveBefore() is allowed in ShadowRoots (i.e., connected DocumentFragments)
-FAIL moveBefore() into ShadowRoot, shadow host, and <slot> invalidates style and detaches unslotted elements assert_equals: expected 0 but got 784
+PASS moveBefore() into ShadowRoot, shadow host, and <slot> invalidates style and detaches unslotted elements
 PASS moveBefore() preserves active fallback state and invalidates style across same-task slot roundtrips
+PASS moveBefore() of a subtree across trees detaches assigned nodes only for slots in the source TreeScope
+PASS moveBefore() of <slot> within the same shadow tree preserves state on the slot, fallback content, and assigned nodes
 
