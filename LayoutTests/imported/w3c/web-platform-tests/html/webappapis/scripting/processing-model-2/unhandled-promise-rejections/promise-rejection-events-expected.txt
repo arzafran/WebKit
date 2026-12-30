@@ -39,7 +39,7 @@ PASS delayed handling: a nested-queueTask after promise creation/rejection, plus
 PASS delayed handling: delaying handling by setTimeout(,10) will cause both events to fire
 PASS delayed handling: delaying handling rejected promise created from createImageBitmap will cause both events to fire
 PASS mutationObserverMicrotask vs. queueTask ordering is not disturbed inside unhandledrejection events
-FAIL queueTask ordering vs. the task queued for unhandled rejection notification (1) assert_array_equals: expected property 1 to be "queueTask" but got object "[object Promise]" (expected array [object "[object Promise]", "queueTask", object "[object Promise]"] got [object "[object Promise]", object "[object Promise]", "queueTask"])
-FAIL queueTask ordering vs. the task queued for unhandled rejection notification (2) assert_array_equals: expected property 0 to be "queueTask" but got object "[object Promise]" (expected array ["queueTask", object "[object Promise]"] got [object "[object Promise]", "queueTask"])
-FAIL rejectionhandled is dispatched from a queued task, and not immediately assert_array_equals: expected property 3 to be "task before catch" but got "handled" (expected array ["unhandled", "after catch", "catch", "task before catch", "handled", "task after catch"] got ["unhandled", "after catch", "catch", "handled", "task before catch", "task after catch"])
+PASS queueTask ordering vs. the task queued for unhandled rejection notification (1)
+PASS queueTask ordering vs. the task queued for unhandled rejection notification (2)
+PASS rejectionhandled is dispatched from a queued task, and not immediately
 
