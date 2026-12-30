@@ -51,6 +51,7 @@ layer at (0,0) size 800x555
                 RenderTableRow (anonymous) at (0,28) size 137x33
                   RenderTableCell (anonymous) at (0,28) size 137x33 [r=1 c=0 rs=1 cs=1]
                     RenderTextControl {INPUT} at (0,7) size 128x22 [bgcolor=#FFFFFF] [border: (2px inset #808080)]
+                    RenderText {#text} at (0,0) size 0x0
             RenderText {#text} at (136,6) size 7x20
               text run at (136,6) width 7: " "
             RenderTable {SPAN} at (142,2) size 137x62
@@ -62,6 +63,7 @@ layer at (0,0) size 800x555
                 RenderTableRow (anonymous) at (0,28) size 137x33
                   RenderTableCell (anonymous) at (0,28) size 137x33 [r=1 c=0 rs=1 cs=1]
                     RenderTextControl {INPUT} at (0,7) size 128x22 [bgcolor=#FFFFFF] [border: (2px inset #808080)]
+                    RenderText {#text} at (0,0) size 0x0
             RenderText {#text} at (0,0) size 0x0
           RenderBlock {P} at (0,127) size 568x65
             RenderTable {SPAN} at (0,2) size 296x62
@@ -73,6 +75,7 @@ layer at (0,0) size 800x555
                 RenderTableRow (anonymous) at (0,28) size 296x33
                   RenderTableCell (anonymous) at (0,28) size 296x33 [r=1 c=0 rs=1 cs=1]
                     RenderTextControl {INPUT} at (0,7) size 296x22 [bgcolor=#FFFFFF] [border: (2px inset #808080)]
+                    RenderText {#text} at (0,0) size 0x0
             RenderText {#text} at (0,0) size 0x0
           RenderBlock {P} at (0,191) size 568x65
             RenderTable {SPAN} at (0,2) size 128x62
@@ -84,6 +87,7 @@ layer at (0,0) size 800x555
                 RenderTableRow (anonymous) at (0,28) size 128x33
                   RenderTableCell (anonymous) at (0,28) size 128x33 [r=1 c=0 rs=1 cs=1]
                     RenderTextControl {INPUT} at (0,7) size 128x22 [bgcolor=#FFFFFF] [border: (2px inset #808080)]
+                    RenderText {#text} at (0,0) size 0x0
             RenderText {#text} at (127,6) size 7x20
               text run at (127,6) width 7: " "
             RenderTable {SPAN} at (133,2) size 129x62
@@ -95,6 +99,7 @@ layer at (0,0) size 800x555
                 RenderTableRow (anonymous) at (0,28) size 128x33
                   RenderTableCell (anonymous) at (0,28) size 128x33 [r=1 c=0 rs=1 cs=1]
                     RenderTextControl {INPUT} at (0,7) size 128x22 [bgcolor=#FFFFFF] [border: (2px inset #808080)]
+                    RenderText {#text} at (0,0) size 0x0
             RenderText {#text} at (0,0) size 0x0
           RenderBlock {P} at (0,255) size 568x33
             RenderText {#text} at (56,6) size 6x20

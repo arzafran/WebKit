@@ -133,20 +133,7 @@ PASS table 8
 PASS table 9
 PASS table 10
 PASS table 11
-FAIL table 12 assert_equals:
-<table style="width:calc(600px + 40px)" data-expected-width="640">
-  <tbody><tr>
-    <td colspan="2" style="width:108px" data-expected-width="208">108</td>
-    <td colspan="2" style="width:208px" data-expected-width="408">208</td>
-  </tr>
-  <tr>
-    <td data-expected-width="100">1</td>
-    <td>1</td>
-    <td data-expected-width="200">1</td>
-    <td>1</td>
-  </tr>
-</tbody></table>
-width expected 208 but got 213
+PASS table 12
 PASS table 13
 PASS table 14
 PASS table 15

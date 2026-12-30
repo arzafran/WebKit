@@ -258,6 +258,7 @@ layer at (0,0) size 785x946
               RenderInline {SPAN} at (0,0) size 145x18
                 RenderText {#text} at (0,0) size 145x18
                   text run at (0,0) width 145: "Table 2, Row 3, Cell 1"
+              RenderText {#text} at (0,0) size 0x0
             RenderTableCell {SPAN} at (144,72) size 145x18 [r=2 c=1 rs=1 cs=1]
               RenderText {#text} at (0,0) size 145x18
                 text run at (0,0) width 145: "Table 2, Row 3, Cell 2"
