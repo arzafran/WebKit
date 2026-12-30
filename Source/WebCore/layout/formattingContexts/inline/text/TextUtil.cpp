@@ -70,10 +70,12 @@ std::optional<TabSize> TextUtil::tabSize(const InlineTextBox& inlineTextBox, con
     if (!tabSize.isSpaces() || !inlineTextBox.textAnalysis().mayHavePositionDependentWidth())
         return tabSize;
 
-    // Numeric tab stops use the space advance of the nearest block container, including spacing.
+    // Numeric tab stops use the space advance of the nearest block container, including spacing. The first font of the block may have no space.
     CheckedRef blockStyle = containingBlock(inlineTextBox).style();
     auto& font = blockStyle->fontCascade();
-    auto spaceWidth = std::max(0.f, font.primaryFont().spaceWidth() + font.letterSpacing() + font.wordSpacing());
+    auto spaceGlyph = font.glyphDataForCharacter(space, false, FontVariant::Normal);
+    auto fontSpaceWidth = spaceGlyph.isValid() ? spaceGlyph.font->spaceWidth() : font.primaryFont().spaceWidth();
+    auto spaceWidth = std::max(0.f, fontSpaceWidth + font.letterSpacing() + font.wordSpacing());
     return TabSize { tabSize.widthInPixels(spaceWidth), LengthValueType };
 }
 
