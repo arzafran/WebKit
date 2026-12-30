@@ -1,3 +1,4 @@
 
 PASS CSS Overflow Test: focused ::scroll-button() does not crash after becoming display none
+PASS scroll-button click removing container during bubbling does not crash
 
